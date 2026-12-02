@@ -23,7 +23,7 @@
  * 每天早上自動檢查未來 7 天，有哪天沒人排班就推播提醒（觸發器由 setup() 建立）。
  */
 
-var VERSION = '6.7';          // 每次更新遞增；更新器用 ?action=ping 確認新版已上線
+var VERSION = '6.8';          // 每次更新遞增；更新器用 ?action=ping 確認新版已上線
 
 var CONFIG = {
   TEMPLE_LAT: 23.783748,      // 發一靈隱德化宮
@@ -239,6 +239,7 @@ function status_(code) {
   res.days = cfg_().days;
   res.areas = cfg_().areas;
   res.duty = dutyInfo_(today);
+  res.todo = todo_(who, today);
   res.news = news_(CONFIG.NEWS_MAX);
   res.fest = festSoon_(cfg_().days);
   res.schedule = shifts_(today, day_(cfg_().days - 1)).map(function (s) {
@@ -580,7 +581,7 @@ function admin_(b) {
   var lock = LockService.getScriptLock();
   lock.waitLock(10000);
   try {
-    if (op === 'overview') return overview_(today, me.role === '管理者' ? 'admin' : me.role === '組長' ? 'leader' : 'viewer');
+    if (op === 'overview') return overview_(today, me.role === '管理者' ? 'admin' : me.role === '組長' ? 'leader' : 'viewer', me);
 
     if (op === 'addUser') {
       var name = String(b.name || '').trim();
@@ -841,7 +842,7 @@ function cal_(b) {
   return { today: from, fest: fest, duty: duty };
 }
 
-function overview_(today, mode) {
+function overview_(today, mode, me) {
   var c = cfg_(), full = mode === 'admin', viewer = mode === 'viewer';
   var users = users_().map(function (u) { return { name: u.name, pin: full && u.role !== '管理者' ? u.pin : '', enabled: u.enabled, role: u.role }; });
 
@@ -871,8 +872,47 @@ function overview_(today, mode) {
     today: today, days: c.days, users: viewer ? [] : users, clock: viewer ? [] : clock,
     schedule: shifts_(today, day_(c.days - 1)).map(function (s) { return { date: s.date, name: s.name, start: s.start, end: s.end, note: s.note }; }),
     reports: reports, stays: stays, settings: full ? settings : {},
-    news: news_(CONFIG.NEWS_MAX), devices: viewer ? {} : deviceCount_(), role: mode, fest: festSoon_(c.days), duty: dutyInfo_(today)
+    news: news_(CONFIG.NEWS_MAX), devices: viewer ? {} : deviceCount_(), role: mode, fest: festSoon_(c.days), duty: dutyInfo_(today),
+    todo: me ? todo_(me, today, { clock: clock, reports: reports }) : null
   };
+}
+
+// v6.8 首頁：各角色「要處理的事」的數字（全部讀快取，不另外打開試算表）
+function todo_(me, today, extra) {
+  var role = me.role, caps = cashCaps_(role), t = {}, c = cfg_();
+  try {
+    var rep = repairData_().filter(function (x) { return x.status === '待處理' || x.status === '處理中'; });
+    t.repair = { open: rep.length, urgent: rep.filter(function (x) { return x.urgent; }).length };
+  } catch (e) {}
+  try {
+    var cd = cashData_(), rows = cd.rows, pr = preqData_();
+    var pend = rows.filter(function (e) { return e.status === '待核對'; }), by = {};
+    ENTITIES.forEach(function (k) { by[k] = 0; });
+    pend.forEach(function (e) { by[e.ent || '未指定'] = (by[e.ent || '未指定'] || 0) + 1; });
+    var adv = rows.filter(function (e) { return e.type === '代墊' && e.status === '待還款' && (caps.all || e.by === me.name); });
+    var wait = pr.filter(function (p) { return p.status === '待核准'; });
+    t.cash = {
+      check: caps.all ? pend.length : 0, checkEnt: caps.all ? by : {},
+      off: caps.all ? pend.filter(function (e) { var d = entOfCat_(e.cat); return d && e.ent && e.ent !== d; }).length : 0,
+      noPhoto: caps.all ? pend.filter(function (e) { return !e.photos.length; }).length : 0,
+      adv: adv.length, advAmt: adv.reduce(function (a, e) { return a + e.amount; }, 0),
+      preq: caps.all ? wait.length : wait.filter(function (p) { return p.by === me.name; }).length,
+      preqList: caps.approve || role === '管理者' ? wait.slice(-3).reverse().map(function (p) { return { item: p.item, ent: p.ent, est: p.est }; }) : [],
+      bal: caps.all ? cd.bal : null, quota: caps.all ? c.cashQuota : null
+    };
+  } catch (e) {}
+  try {
+    var st = chkState_(today), items = chkItemsFor_(today).filter(function (x) { return x.type === 'check'; });
+    t.chk = { total: items.length, done: items.filter(function (x) { return (st[chkKey_(x.sec, x.item)] || {}).v; }).length };
+  } catch (e) {}
+  if (extra) {
+    var inn = {};
+    (extra.clock || []).forEach(function (x) { if (x.type === '簽到') inn[x.name] = 1; });
+    t.clockIn = Object.keys(inn).length;
+    t.reportsToday = (extra.reports || []).filter(function (r) { return r.date === today; }).length;
+  }
+  if (VIEW_ROLES.indexOf(role) >= 0) { try { t.regions = regionsAll_(); } catch (e) {} }
+  return t;
 }
 
 // 產生或檢查 4 位數 PIN。v6.0 起登入要「姓名＋PIN」，所以 PIN 可以和別人重複（也不能檢查重複，否則等於洩漏別人的 PIN）

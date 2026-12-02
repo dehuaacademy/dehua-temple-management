@@ -14,7 +14,8 @@ function cashLoad() {
     var same = CASH && JSON.stringify(CASH) === JSON.stringify(r);
     if (!CASH && !prRepair) {   // 第一次打開：依角色決定先看哪一頁
       var k = r.caps;
-      cashSeg = k.approve ? 'preq' : (k.spend || k.advance || k.direct || k.fund) ? 'book' : 'month';
+      cashSeg = (typeof cashWant !== 'undefined' && cashWant) || (k.approve ? 'preq' : (k.spend || k.advance || k.direct || k.fund) ? 'book' : 'month');
+      if (typeof cashWant !== 'undefined') cashWant = '';
     }
     CASH = r; cashWho = who;
     if (!same) cashRender();

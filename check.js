@@ -25,8 +25,10 @@ function chkSumRender() {
     if (!$(id)) return;
     if (!CHK) { $(id).innerHTML = ''; return; }
     var c = chkCount();
-    $(id).innerHTML = '<div class="card chksum" onclick="chkGo()"><b>📋 今日檢核' + (c.fest ? '（含節日準備）' : '') + '</b><span class="' + (c.done === c.total ? 'ok' : '') + '">' + c.done + ' / ' + c.total + ' ›</span></div>';
+    $(id).innerHTML = '<div class="card chksum" onclick="chkGo()"><b>📋 今日檢核' + (c.fest ? '（含節日準備）' : '') + '</b><span class="' + (c.done === c.total ? 'ok' : '') + '">' + c.done + ' / ' + c.total + ' ›</span>'
+      + '<div class="chkbar"><i style="width:' + (c.total ? Math.round(c.done * 100 / c.total) : 0) + '%"></i></div></div>';
   });
+  if (typeof staffBadges === 'function' && (ROLE === 'staff' || ROLE === 'leader')) staffBadges();
 }
 function chkRender() {
   chkSumRender();

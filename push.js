@@ -120,7 +120,7 @@ var NEWS = [];
 function renderNews(list) {
   NEWS = list || [];
   var seen = store('dh_news_seen') || '', unread = NEWS.filter(function (n) { return n.time > seen; }).length;
-  $('tab-news').innerHTML = '公告' + (unread ? '<i class="dot">' + unread + '</i>' : '');
+  navSet('tab-news', '公告', unread);
   $('newsList').innerHTML = NEWS.length ? NEWS.map(function (n) {
     return '<div class="rep' + (n.time > seen ? ' new' : '') + '"><div><b>' + esc(n.title) + '</b><small>' + esc(n.time) + '</small></div>'
          + (n.body ? '<p>' + esc(n.body) + '</p>' : '') + '</div>';
@@ -128,5 +128,5 @@ function renderNews(list) {
 }
 function newsSeen() {
   if (NEWS.length) store('dh_news_seen', NEWS[0].time);
-  $('tab-news').innerHTML = '公告';
+  navSet('tab-news', '公告', 0);
 }

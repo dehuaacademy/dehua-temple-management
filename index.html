@@ -172,6 +172,36 @@
   .cal .cn{flex:1}.cal .cn small{display:block;opacity:.65;margin-top:2px}.cal .ct{display:inline-block;font-size:11px;border-radius:8px;padding:0 6px;margin-right:4px;background:#eef1f8}
   .cal .ct.班程{background:#fde7c4}.cal .ct.輪值{background:#e3f2e6}.cal .ct.打掃{background:#e8e8e8}.cal .ct.節日{background:#fff3cd}
   .cal details{margin-top:4px;font-size:13px;opacity:.85}.cal .past{opacity:.45}
+  /* v6.8 首頁與底部分頁列 */
+  nav,nav.adnav{position:fixed;left:0;right:0;bottom:0;z-index:6;display:flex;background:#fff;border-top:1px solid #e3e3e3;padding:0 0 calc(4px + env(safe-area-inset-bottom));box-shadow:0 -2px 10px rgba(0,0,0,.05)}
+  nav button,#app nav button,nav.adnav button{position:relative;flex:1;display:flex;flex-direction:column;align-items:center;gap:2px;padding:7px 0 3px;font-size:12px;color:#5a6075;opacity:1;border:0;border-top:3px solid transparent;background:none;letter-spacing:0;white-space:nowrap}
+  nav button.on,#app nav button.on,nav.adnav button.on{color:var(--navy);font-weight:700;border-top-color:var(--gold)}
+  nav .nb,nav .dot{position:absolute;top:3px;left:calc(50% + 6px);min-width:18px;height:18px;line-height:18px;border-radius:9px;background:#c62828;color:#fff;font-size:11px;font-style:normal;padding:0 5px;margin:0}
+  main{padding-bottom:96px}
+  footer{padding-bottom:calc(84px + env(safe-area-inset-bottom))}
+  .tiles{display:grid;gap:12px;margin-bottom:16px}.tiles.t2{grid-template-columns:repeat(2,minmax(0,1fr))}.tiles.t3{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .tile{position:relative;background:#fff;border:0;border-radius:16px;min-height:96px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;font:inherit;font-size:17px;font-weight:700;color:var(--navy);padding:10px 4px;cursor:pointer}
+  .tiles.t3 .tile{font-size:15px;min-height:86px}
+  .tile .tb{position:absolute;top:8px;right:8px;background:#c62828;color:#fff;font-style:normal;font-size:12px;border-radius:10px;padding:0 7px}
+  .todo h3{font-size:17px;margin-bottom:2px}
+  .trow{display:flex;justify-content:space-between;align-items:center;gap:8px;width:100%;border:0;background:none;border-top:1px solid #eee;padding:12px 2px;font:inherit;font-size:16px;color:var(--navy);text-align:left;cursor:pointer}
+  .trow:first-of-type{border-top:0}.trow small{display:block;font-size:13px;opacity:.65}
+  .trow b{background:var(--gold);border-radius:12px;padding:1px 12px;font-size:16px}
+  .tnone{color:#2e7d32;padding:8px 0 2px}
+  .hero{background:var(--navy);color:#fff}
+  .hero .hh{display:flex;justify-content:space-between;align-items:center}.hero .hh b{font-size:18px}.hero .hh i{font-style:normal;background:var(--gold);color:var(--navy);font-weight:700;border-radius:14px;padding:2px 12px}
+  .hero .hl{display:flex;justify-content:space-between;gap:8px;background:rgba(255,255,255,.1);border-radius:10px;padding:10px 12px;margin-top:8px;font-size:16px}
+  .hero .gold,.hero .hl.gold{color:var(--gold)}.hero .hl.dim{background:none;padding:6px 0 0;opacity:.85;font-size:15px}
+  .hero .big2{font-size:30px;font-weight:700;margin-top:4px}
+  .hb{display:block;width:100%;margin-top:12px;border:0;border-radius:12px;background:var(--gold);color:var(--navy);font:inherit;font-size:17px;font-weight:700;padding:13px;cursor:pointer}
+  .stats{display:flex;gap:10px;margin-bottom:16px}.stats div{flex:1;min-width:0;background:#fff;border-radius:12px;padding:12px}.stats small{display:block;font-size:13px;opacity:.65}.stats b{font-size:20px}
+  .bals{display:flex;gap:12px}.bals .card{flex:1;min-width:0;padding:14px}.bals small{display:block;font-size:13px;opacity:.65}.bals b{font-size:24px}
+  .soft>small{font-size:13px;opacity:.65}.soft div{font-size:15px;margin-top:4px}
+  .mlist button{display:flex;align-items:center;gap:12px;width:100%;border:0;background:none;border-top:1px solid #eee;padding:14px 4px;font:inherit;font-size:17px;color:var(--navy);text-align:left;cursor:pointer}.mlist button:first-child{border-top:0}.mlist span{flex:1}.mlist b{opacity:.4}
+  .rg{border-top:1px solid #eee;padding:10px 2px}.rg:first-of-type{border-top:0}.rg small{display:block;font-size:14px;opacity:.75;margin-top:2px}.rg i{font-style:normal;font-size:12px;background:var(--gold);border-radius:8px;padding:0 6px;margin-left:4px}.rg a{display:inline-block;margin-top:4px;color:var(--navy)}
+  .chkbar{height:10px;border-radius:5px;background:#e6e6e6;margin-top:10px;overflow:hidden}.chkbar i{display:block;height:100%;background:var(--gold)}
+  .chksum{flex-wrap:wrap}.chksum .chkbar{flex-basis:100%}
+  #adMsg:empty,#leadMsg:empty{min-height:0}
 </style>
 </head>
 <body>
@@ -197,12 +227,12 @@
     <div class="date" id="today"></div>
   </header>
   <nav>
-    <button id="tab-clock" class="on" onclick="tab('clock')">簽到退</button>
-    <button id="tab-check" onclick="tab('check')">檢核</button>
-    <button id="tab-report" onclick="tab('report')">回報</button>
-    <button id="tab-schedule" onclick="tab('schedule')">班表</button>
-    <button id="tab-news" onclick="tab('news')">公告</button>
-    <button id="tab-lead" class="hide" onclick="tab('lead')">管理</button>
+    <button id="tab-clock" class="on" data-ic="home" onclick="tab('clock')">首頁</button>
+    <button id="tab-check" data-ic="check" onclick="tab('check')">檢核</button>
+    <button id="tab-report" data-ic="report" onclick="tab('report')">回報</button>
+    <button id="tab-schedule" data-ic="cal" onclick="tab('schedule')">班表</button>
+    <button id="tab-news" data-ic="bell" onclick="tab('news')">公告</button>
+    <button id="tab-lead" class="hide" data-ic="lead" onclick="tab('lead')">管理</button>
   </nav>
   <main>
     <section id="clock">
@@ -214,7 +244,9 @@
       <button class="big in" id="btnIn" onclick="clock('簽到')">簽到</button>
       <button class="big out" id="btnOut" onclick="clock('簽退')">簽退</button>
       <div class="msg" id="mClock"></div>
+      <div id="homeTodo"></div>
       <div id="chkSum"></div>
+      <div id="homeTiles"></div>
       <div id="dutyStaff"></div>
       <div id="festStaff"></div>
     </section>
@@ -274,15 +306,17 @@
     <div class="date" id="adToday"></div>
   </header>
   <nav class="adnav">
-    <button id="at-people" class="on" onclick="adTabGo('people')">人員</button>
-    <button id="at-today" onclick="adTabGo('today')">今日</button>
-    <button id="at-check" onclick="adTabGo('check')">檢核</button>
-    <button id="at-sched" onclick="adTabGo('sched')">排班</button>
-    <button id="at-log" onclick="adTabGo('log')">紀錄</button>
-    <button id="at-news" onclick="adTabGo('news')">公告</button>
-    <button id="at-repair" onclick="adTabGo('repair')">報修</button>
-    <button id="at-cash" onclick="adTabGo('cash')">財務</button>
-    <button id="at-settings" onclick="adTabGo('settings')">設定</button>
+    <button id="at-home" class="hide" data-ic="home" onclick="adTabGo('home')">首頁</button>
+    <button id="at-today" data-ic="home" onclick="adTabGo('today')">今日</button>
+    <button id="at-people" class="hide" data-ic="people" onclick="adTabGo('people')">人員</button>
+    <button id="at-check" data-ic="check" onclick="adTabGo('check')">檢核</button>
+    <button id="at-sched" data-ic="cal" onclick="adTabGo('sched')">排班</button>
+    <button id="at-log" class="hide" data-ic="doc" onclick="adTabGo('log')">紀錄</button>
+    <button id="at-news" class="hide" data-ic="bell" onclick="adTabGo('news')">公告</button>
+    <button id="at-repair" class="hide" data-ic="tool" onclick="adTabGo('repair')">報修</button>
+    <button id="at-cash" data-ic="cash" onclick="adTabGo('cash')">財務</button>
+    <button id="at-settings" class="hide" data-ic="gear" onclick="adTabGo('settings')">設定</button>
+    <button id="at-more" data-ic="more" onclick="adTabGo('more')">更多</button>
   </nav>
   <main><div class="msg" id="adMsg"></div><div id="adBody"><div class="empty">載入中…</div></div></main>
 </div>
@@ -300,11 +334,12 @@
 <div id="lightbox" class="hide" onclick="closePhoto()"><img id="lbImg" alt=""><div id="lbMsg"></div></div>
 <footer><img alt="德化" src="logo-mark.png"></footer>
 
-<script src="app.js?v=20"></script>
-<script src="admin.js?v=14"></script>
-<script src="check.js?v=2"></script>
-<script src="cash.js?v=4"></script>
+<script src="app.js?v=21"></script>
+<script src="admin.js?v=15"></script>
+<script src="check.js?v=3"></script>
+<script src="cash.js?v=5"></script>
 <script src="repair.js?v=2"></script>
-<script src="push.js?v=4"></script>
+<script src="home.js?v=1"></script>
+<script src="push.js?v=5"></script>
 </body>
 </html>

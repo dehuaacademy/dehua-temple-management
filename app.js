@@ -64,7 +64,7 @@ function logout(text) {
   lock(false); msg('mClock', '');
   store('dh_pin', null); store('dh_id', null); CODE = null; NAME = ''; myPinClose();
   $('who').textContent = ''; $('sIn').textContent = '—'; $('sOut').textContent = '—';
-  AD = null; CASH = null; cashArm = ''; cashPh = []; qPh = []; cashPr = ''; prRepair = null; REP = null; repPh = []; repArm = ''; CHK = null; CAL = null; DUTY = null; ROLE = 'staff'; $('tab-lead').classList.add('hide'); show('login'); msg('mLogin', text || '', text ? 'err' : '');
+  AD = null; TODO = null; TITLE = ''; homeSub = ''; CASH = null; cashArm = ''; cashPh = []; qPh = []; cashPr = ''; prRepair = null; REP = null; repPh = []; repArm = ''; CHK = null; CAL = null; DUTY = null; ROLE = 'staff'; $('tab-lead').classList.add('hide'); show('login'); msg('mLogin', text || '', text ? 'err' : '');
   if (!$('lname').value) $('lname').value = store('dh_lastname') || '';
   ($('lname').value ? $('pin') : $('lname')).focus();
 }
@@ -137,6 +137,7 @@ function applyStatus(r) {
     DUTY = r.duty || null;
     $('dutyStaff').innerHTML = dutyCard(DUTY, r.today);
     $('festStaff').innerHTML = festCard(FEST, r.today);
+    homeStaff(r);
     var oa = $('sa0') && $('sa0').options[0]; if (oa) oa.textContent = dutyArea() ? '區域（' + dutyArea() + '）' : '區域';
     renderSchedule(r.schedule, r.today, r.days || 60);
     renderNews(r.news);
@@ -317,6 +318,7 @@ function clock(type) {
         warned = false; lock(false); msg('mClock', r.type + '成功 ' + r.time, 'ok');
         if (r.type === '簽到' && $('sIn').textContent === '—') $('sIn').textContent = r.time;
         if (r.type === '簽退') $('sOut').textContent = r.time;
+        clockBtns();
       })
       .catch(function (e) { lock(false); msg('mClock', e.message === 'Failed to fetch' ? '網路異常，請再按一次' : e.message, 'err'); });
   });
@@ -460,6 +462,7 @@ else {
   $('lname').value = store('dh_lastname') || '';
   // 等 admin.js、push.js 也載入完再啟動
   document.addEventListener('DOMContentLoaded', function () {
+    navInit();
     if (CODE) { startCached(); load(); } else show('login');
   });
 }

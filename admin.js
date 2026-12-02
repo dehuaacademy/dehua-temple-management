@@ -18,18 +18,17 @@ function leadGo(t, noRender) {
 }
 
 // 管理者與唯讀角色（前賢、執行長、財務）共用這個畫面；唯讀角色只看得到排班、回報、公告、零用金，出勤資料都不能修改
-var VIEW_TABS = ['sched', 'log', 'news', 'repair', 'cash'], AD_TABS = ['people', 'today', 'check', 'sched', 'log', 'news', 'repair', 'cash', 'settings'];
+var VIEW_TABS = ['home', 'sched', 'log', 'news', 'repair', 'cash', 'more'], AD_TABS = ['home', 'people', 'today', 'check', 'sched', 'log', 'news', 'repair', 'cash', 'settings', 'more'];
 function adminStart(r) {
   busy = false;
   ROLE = r.role === 'viewer' ? 'viewer' : 'admin';
-  HOST = { body: 'adBody', msg: 'adMsg' }; adTab = ROLE !== 'viewer' ? 'people' : (r.title === '執行長' || r.title === '財務') ? 'cash' : 'log';
+  TITLE = r.title || ''; homeSub = '';
+  HOST = { body: 'adBody', msg: 'adMsg' }; adTab = ROLE !== 'viewer' ? 'today' : 'home';
   $('adPinBtn').classList.toggle('hide', r.title === '前賢');
   $('adWho').innerHTML = esc(r.name) + (ROLE === 'viewer' ? '<span class="role">' + esc(r.title || '唯讀') + '</span>' : '');
-  $('at-log').textContent = ROLE === 'viewer' ? '回報' : '紀錄';
-  AD_TABS.forEach(function (x) {
-    $('at-' + x).classList.toggle('hide', ROLE === 'viewer' && VIEW_TABS.indexOf(x) < 0);
-    $('at-' + x).classList.toggle('on', x === adTab);
-  });
+  navSet('at-log', ROLE === 'viewer' ? '回報' : '紀錄');
+  navSet('at-sched', ROLE === 'viewer' ? '班表' : '排班');
+  adNavApply();
   show('admin');
   $('adToday').textContent = r.today + '（' + WEEK[new Date(r.today + 'T00:00:00').getDay()] + '）';
   adminLoad();
@@ -101,9 +100,10 @@ function adMsg(t, err) {
   if (t && t !== '處理中…' && t !== '設定中…') toast((err ? '⚠️ ' : '') + t);   // 畫面捲到下面時也看得到結果
   var m = $(HOST.msg); m.textContent = t || ''; m.className = 'msg ' + (err ? 'err' : 'ok'); if (t) setTimeout(function () { if (m.textContent === t) m.textContent = ''; }, 5000); }
 function adTabGo(t) {
-  adTab = t;
-  AD_TABS.forEach(function (x) { $('at-' + x).classList.toggle('on', x === t); });
+  adTab = t; if (t !== 'home') homeSub = '';
+  adNavApply();
   adRender();
+  window.scrollTo(0, 0);
   if (t === 'cash') cashLoad();
   if (t === 'repair') repLoad();
 }
@@ -122,10 +122,13 @@ function staffOpts(sel) {
 function dlabel(ds) { var d = new Date(ds + 'T00:00:00'); return (d.getMonth() + 1) + '/' + d.getDate() + '（' + WEEK[d.getDay()] + '）'; }
 
 function adRender() {
+  if (HOST.body === 'adBody') adNavApply();
   if (adTab === 'cash') { CASH_HOST = HOST.body; cashRender(); return; }
   if (adTab === 'repair') { REP_HOST = HOST.body; repRender(); return; }
+  if (adTab === 'more') { $(HOST.body).innerHTML = adMore(); return; }
   if (!AD) return;
   var h = '';
+  if (adTab === 'home') h = adHome();
   if (adTab === 'people') h = adPeople();
   if (adTab === 'today') h = adToday();
   if (adTab === 'sched') h = adSched();
@@ -199,7 +202,7 @@ function adToday() {
   var t = AD.today;
   FEST = AD.fest || [];
   DUTY = AD.duty || null;
-  var h = '<div id="chkSumA"></div>' + dutyCard(DUTY, t) + festCard(FEST, t) + '<div class="card"><h3 class="ah">簽到／簽退</h3>';
+  var h = (ROLE === 'admin' ? adHomeTop() : '') + '<div id="chkSumA"></div>' + dutyCard(DUTY, t) + festCard(FEST, t) + '<div class="card"><h3 class="ah">簽到／簽退</h3>';
   if (!AD.clock.length) h += '<div class="empty">今天還沒有人簽到</div>';
   AD.clock.forEach(function (c) {
     var tag = c.inRange === '是' ? '<span class="ok">範圍內</span>' : c.inRange === '否' ? '<span class="bad">範圍外 ' + esc(c.dist) + 'm</span>' : '<span class="mid">' + esc(c.inRange) + '</span>';

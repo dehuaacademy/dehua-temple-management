@@ -1,0 +1,196 @@
+// ===== v6.8 首頁：每個角色一打開先看到「我現在要做什麼」=====
+// 組員／組長：簽到退分頁改成「首頁」（大按鈕、檢核進度、要處理的事、功能格）
+// 管理者：「今日」最上面加數字和「卡住的事」；執行長、財務、前賢：新的「首頁」分頁
+// 底部分頁列（圖示＋文字＋紅點）；管理者和唯讀角色不常用的分頁收進「更多」
+
+var IC = {
+  home: '<path d="M3 11l9-7 9 7v9H3z"/>',
+  check: '<path d="M9 4h6l1 2h3v14H5V6h3zM9 13l2 2 4-4"/>',
+  report: '<path d="M5 4h14v16H5zM9 9h6M9 13h6M9 17h3"/>',
+  cal: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
+  bell: '<path d="M6 8a6 6 0 0 1 12 0c0 7 3 8 3 8H3s3-1 3-8M10 20a2 2 0 0 0 4 0"/>',
+  more: '<circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/>',
+  cash: '<rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18M7 15h4"/>',
+  tool: '<path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.4-.6-.6-2.4z"/>',
+  people: '<circle cx="9" cy="8" r="3.5"/><circle cx="17" cy="9" r="2.5"/><path d="M2 20c0-3.5 3-5.5 7-5.5s7 2 7 5.5M16 14.5c3 0 6 1.5 6 4.5"/>',
+  mega: '<path d="M3 11v2l13 5V6L3 11zM16 9h2a3 3 0 0 1 0 6h-2M7 15l1 5h3l-1-4"/>',
+  gear: '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2"/>',
+  stay: '<path d="M3 20V9l9-5 9 5v11M9 20v-6h6v6"/>',
+  chart: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  doc: '<path d="M9 4h6l1 2h3v14H5V6h3zM9 12h6M9 16h4"/>',
+  lead: '<path d="M4 6h16M4 12h16M4 18h16"/>'
+};
+function svg(n, s) {
+  return '<svg width="' + (s || 24) + '" height="' + (s || 24) + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + (IC[n] || '') + '</svg>';
+}
+// 底部分頁按鈕：圖示＋文字＋紅點
+function navSet(id, label, badge) {
+  var b = $(id); if (!b) return;
+  if (label) b.setAttribute('data-label', label);
+  b.innerHTML = svg(b.getAttribute('data-ic')) + '<span>' + esc(b.getAttribute('data-label') || '') + '</span>' + (badge ? '<i class="nb">' + (badge > 99 ? '99+' : badge) + '</i>' : '');
+}
+function navInit() {
+  var bs = document.querySelectorAll('nav button[data-ic]');
+  for (var i = 0; i < bs.length; i++) { if (!bs[i].getAttribute('data-label')) bs[i].setAttribute('data-label', bs[i].textContent.trim()); navSet(bs[i].id); }
+}
+function tile(icon, label, go, badge, cls) {
+  return '<button class="tile' + (cls ? ' ' + cls : '') + '" onclick="' + go + '">' + svg(icon, 28) + '<span>' + label + '</span>' + (badge ? '<i class="tb">' + badge + '</i>' : '') + '</button>';
+}
+function todoRow(label, n, go, sub) {
+  return '<button class="trow" onclick="' + go + '"><span>' + label + (sub ? '<small>' + sub + '</small>' : '') + '</span><b>' + n + '</b></button>';
+}
+function nn0(n) { return String(Math.round(n || 0)).replace(/\B(?=(\d{3})+(?!\d))/g, ','); }
+
+// ---- 導向：從首頁跳到各功能 ----
+var cashWant = '';
+function goCash(segName) {
+  cashWant = segName || ''; if (CASH && segName) cashSeg = segName;
+  if (ROLE === 'leader') { tab('lead'); leadGo('cash'); } else adTabGo('cash');
+}
+function goRepair() { if (ROLE === 'leader') { tab('lead'); leadGo('repair'); } else adTabGo('repair'); }
+function goCal() {
+  if (ROLE === 'staff' || ROLE === 'leader') { tab('schedule'); schedSeg('cal'); return; }
+  adSchedMode = 'cal'; adTabGo('sched');
+}
+function goReport(s) { tab('report'); seg(s); }
+function goLead(t) { tab('lead'); leadGo(t); }
+
+// ===== 組員、組長：首頁（原「簽到退」分頁）=====
+var TODO = null;
+function homeStaff(r) {
+  TODO = r.todo || TODO || {};
+  clockBtns();
+  var t = TODO, h = '';
+  if (ROLE === 'leader') {
+    var rows = '', rp = t.repair || {}, c = t.cash || {};
+    if (rp.open) rows += todoRow('報修待處理', rp.open, "goLead('repair')", rp.urgent ? rp.urgent + ' 件緊急' : '');
+    if (c.adv) rows += todoRow('代墊待還款', c.adv, "goLead('cash')", nn0(c.advAmt) + ' 元');
+    if (c.preq) rows += todoRow('請購等執行長核准', c.preq, "goLead('cash')");
+    h += '<div class="card todo"><h3>要處理的事</h3>' + (rows || '<div class="tnone">目前沒有待處理的事 ✓</div>') + '</div>';
+  } else if (t.cash && (t.cash.adv || t.cash.preq)) {
+    h += '<div class="card todo"><h3>你的財務</h3>'
+       + (t.cash.adv ? todoRow('代墊等組長還款', t.cash.adv, "goReport('cash')", nn0(t.cash.advAmt) + ' 元') : '')
+       + (t.cash.preq ? todoRow('請購等核准', t.cash.preq, "goReport('cash')") : '') + '</div>';
+  }
+  $('homeTodo').innerHTML = h;
+  var g = ROLE === 'leader'
+    ? tile('report', '事務回報', "goReport('work')") + tile('stay', '住廟回報', "goReport('stay')") + tile('cal', '排班', "goLead('sched')")
+      + tile('tool', '報修', "goLead('repair')", (t.repair || {}).open) + tile('cash', '零用金', "goLead('cash')") + tile('doc', '回報紀錄', "goLead('log')")
+    : tile('report', '事務回報', "goReport('work')") + tile('stay', '住廟回報', "goReport('stay')")
+      + tile('tool', '報修', "goReport('repair')") + tile('cash', '代墊／請購', "goReport('cash')");
+  $('homeTiles').innerHTML = '<div class="tiles ' + (ROLE === 'leader' ? 't3' : 't2') + '">' + g + '</div>';
+  staffBadges();
+}
+// 簽到前只顯示「簽到」，簽到後只顯示「簽退」
+function clockBtns() {
+  var inn = $('sIn').textContent !== '—';
+  $('btnIn').classList.toggle('hide', inn);
+  $('btnOut').classList.toggle('hide', !inn);
+  $('btnOut').textContent = $('sOut').textContent !== '—' ? '再次簽退（以最後一次為準）' : '簽退';
+}
+function staffBadges() {
+  var t = TODO || {}, left = 0;
+  if (typeof CHK !== 'undefined' && CHK && typeof chkCount === 'function') { var cc = chkCount(); left = cc.total - cc.done; }
+  else if (t.chk) left = t.chk.total - t.chk.done;
+  navSet('tab-check', '', left > 0 ? left : 0);
+  if (ROLE === 'leader') navSet('tab-lead', '', ((t.repair || {}).open || 0) + ((t.cash || {}).adv || 0));
+}
+
+// ===== 管理者、唯讀角色：分頁列與首頁 =====
+var TITLE = '';
+var NAV_BY = {
+  admin: ['today', 'check', 'sched', 'cash', 'more'],
+  '前賢': ['home', 'sched', 'news', 'more'],
+  '執行長': ['home', 'cash', 'sched', 'news', 'more'],
+  '財務': ['home', 'cash', 'sched', 'news', 'more']
+};
+function navList() { return ROLE === 'viewer' ? (NAV_BY[TITLE] || NAV_BY['前賢']) : NAV_BY.admin; }
+function moreList() {
+  if (ROLE !== 'viewer') return [['people', '人員', 'people'], ['log', '紀錄與補登', 'doc'], ['news', '公告', 'mega'], ['repair', '報修', 'tool'], ['settings', '設定', 'gear']];
+  var l = [['log', '回報', 'doc'], ['repair', '報修', 'tool']];
+  if (navList().indexOf('cash') < 0) l.push(['cash', '財務（唯讀）', 'cash']);
+  return l;
+}
+function adNavApply() {
+  var show = navList();
+  AD_TABS.forEach(function (x) {
+    var b = $('at-' + x); if (!b) return;
+    b.classList.toggle('hide', show.indexOf(x) < 0);
+    b.classList.toggle('on', x === adTab || (x === 'more' && show.indexOf(adTab) < 0));
+  });
+  var t = (AD && AD.todo) || {};
+  if (ROLE === 'viewer') navSet('at-cash', '', TITLE === '執行長' ? (t.cash || {}).preq : TITLE === '財務' ? (t.cash || {}).check : 0);
+  else { navSet('at-cash', '', (t.cash || {}).check); navSet('at-more', '', (t.repair || {}).open); }
+}
+function adMore() {
+  return '<div class="card"><h3 class="ah">更多</h3><div class="mlist">' + moreList().map(function (x) {
+    return '<button onclick="adTabGo(\'' + x[0] + '\')">' + svg(x[2]) + '<span>' + x[1] + '</span><b>›</b></button>';
+  }).join('') + '</div></div>';
+}
+
+// 管理者「今日」最上面
+function adHomeTop() {
+  var t = AD.todo || {}, rp = t.repair || {}, c = t.cash || {};
+  var h = '<div class="stats"><div><small>在廟簽到</small><b>' + (t.clockIn || 0) + ' 人</b></div><div><small>今日回報</small><b>' + (t.reportsToday || 0) + ' 則</b></div>'
+        + '<div><small>本週輪值</small><b>' + esc(dutyArea() || '—') + '</b></div></div>';
+  var rows = '';
+  if (rp.open) rows += todoRow('報修待處理', rp.open, 'goRepair()', rp.urgent ? rp.urgent + ' 件緊急' : '');
+  if (c.check) rows += todoRow('帳目待財務核對', c.check, "goCash('month')");
+  if (c.preq) rows += todoRow('請購待執行長核准', c.preq, "goCash('preq')");
+  if (c.adv) rows += todoRow('代墊待組長還款', c.adv, "goCash('month')", nn0(c.advAmt) + ' 元');
+  h += '<div class="card todo"><h3>卡住的事</h3>' + (rows || '<div class="tnone">目前沒有卡住的事 ✓</div>') + '</div>';
+  h += '<div class="tiles t3">' + tile('people', '人員', "adTabGo('people')") + tile('doc', '紀錄', "adTabGo('log')") + tile('mega', '發公告', "adTabGo('news')")
+     + tile('tool', '報修', "adTabGo('repair')", rp.open) + tile('cal', '行事曆', 'goCal()') + tile('gear', '設定', "adTabGo('settings')") + '</div>';
+  return h;
+}
+
+// 執行長、財務、前賢的首頁
+var homeSub = '';
+function adHome() {
+  var t = AD.todo || {}, c = t.cash || {}, rp = t.repair || {}, h = '';
+  FEST = AD.fest || []; DUTY = AD.duty || null;
+  if (homeSub === 'contacts') return contactsHtml(t.regions || {});
+  if (TITLE === '執行長') {
+    h += '<div class="card hero"><div class="hh"><b>待核准請購</b><i>' + (c.preq || 0) + ' 張</i></div>'
+       + ((c.preqList || []).map(function (p) { return '<div class="hl"><span>' + esc(p.item) + '（' + esc(p.ent) + '）</span><b>' + nn0(p.est) + '</b></div>'; }).join('') || '<div class="hl"><span>目前沒有待核准的請購 ✓</span></div>')
+       + (c.preq ? '<button class="hb" onclick="goCash(\'preq\')">逐張核准</button>' : '') + '</div>'
+       + '<div class="tiles t2">' + tile('chart', '財務月報', "goCash('month')") + tile('tool', '報修', "adTabGo('repair')", rp.urgent ? rp.urgent + ' 緊急' : '', rp.urgent ? 'urg' : '')
+       + tile('cal', '行事曆', 'goCal()') + tile('mega', '公告', "adTabGo('news')") + '</div>';
+  } else if (TITLE === '財務') {
+    var bal = c.bal || {}, q = c.quota || {};
+    h += '<div class="bals">' + ['德化宮', '基金會'].map(function (k) {
+      return '<div class="card"><small>' + k + '零用金</small><b>' + nn0(bal[k]) + '</b><small>額度 ' + nn0(q[k]) + '</small></div>'; }).join('') + '</div>';
+    var ce = c.checkEnt || {};
+    h += '<div class="card hero"><div class="hh"><b>待核對帳目</b><i>' + (c.check || 0) + ' 筆</i></div>'
+       + (c.check ? '<div class="hl"><span>德化宮 ' + (ce['德化宮'] || 0) + ' 筆・基金會 ' + (ce['基金會'] || 0) + ' 筆</span></div>' : '<div class="hl"><span>目前沒有待核對的帳 ✓</span></div>')
+       + (c.off ? '<div class="hl gold"><span>' + c.off + ' 筆主體與科目預設不同</span></div>' : '')
+       + (c.check ? '<button class="hb" onclick="goCash(\'month\')">開始核對</button>' : '') + '</div>'
+       + '<div class="tiles t3">' + tile('plus', '撥入／直付', "goCash('book')") + tile('chart', '月報', "goCash('month')") + tile('doc', '請購', "goCash('preq')") + '</div>';
+    var note = '';
+    if (c.adv) note += '<div>代墊待還款 ' + c.adv + ' 筆・' + nn0(c.advAmt) + ' 元</div>';
+    if (c.noPhoto) note += '<div>待核對中沒有收據照片 ' + c.noPhoto + ' 筆</div>';
+    if (note) h += '<div class="card soft"><small>也要注意</small>' + note + '</div>';
+  } else {
+    var d = DUTY && DUTY.cur, n = DUTY && DUTY.next;
+    h += '<div class="card hero"><div class="hh"><b class="gold">本週輪值</b></div>'
+       + (d ? '<div class="big2">' + esc(d.area) + '</div>' + (d.lead ? '<div class="hl"><span>負責前賢：' + esc(d.lead) + '</span></div>' : '') + (d.svc ? '<div class="hl"><span>服務：' + esc(d.svc) + '</span></div>' : '')
+            : '<div class="hl"><span>目前沒有輪值資料</span></div>')
+       + (n ? '<div class="hl dim"><span>' + (d && d.end === AD.today ? '今晚換：' : '下一區：') + esc(n.area) + '（' + md(n.start) + ' 晚上交接）</span></div>' : '') + '</div>'
+       + '<div class="tiles t2">' + tile('cal', '行事曆', 'goCal()') + tile('mega', '公告', "adTabGo('news')")
+       + tile('people', '各區聯絡', "homeSub='contacts';adRender()") + tile('tool', '我要報修', "adTabGo('repair')") + '</div>';
+  }
+  return h + festCard(FEST, AD.today);
+}
+function contactsHtml(rg) {
+  var ks = Object.keys(rg);
+  var h = '<button class="sb" onclick="homeSub=\'\';adRender()">‹ 回首頁</button><div class="card" style="margin-top:12px"><h3 class="ah">各區聯絡</h3>';
+  if (!ks.length) h += '<div class="empty">還沒有資料</div>';
+  ks.forEach(function (k) {
+    var x = rg[k], cur = dutyArea() === k;
+    h += '<div class="rg' + (cur ? ' cur' : '') + '"><b>' + esc(k) + (cur ? ' <i>本週輪值</i>' : '') + '</b>'
+       + (x.lead ? '<small>負責前賢：' + esc(x.lead) + '</small>' : '') + (x.svc ? '<small>服務：' + esc(x.svc) + '</small>' : '')
+       + (x.phone ? '<a href="tel:' + esc(x.phone.replace(/[^\d+]/g, '')) + '">📞 ' + esc(x.phone) + '</a>' : '') + '</div>';
+  });
+  return h + '</div>';
+}
