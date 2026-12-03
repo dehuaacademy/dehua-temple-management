@@ -202,6 +202,17 @@
   .chkbar{height:10px;border-radius:5px;background:#e6e6e6;margin-top:10px;overflow:hidden}.chkbar i{display:block;height:100%;background:var(--gold)}
   .chksum{flex-wrap:wrap}.chksum .chkbar{flex-basis:100%}
   #adMsg:empty,#leadMsg:empty{min-height:0}
+  #app.helper .status,#app.helper #btnIn,#app.helper #btnOut,#app.helper #tab-report{display:none!important}
+  .hb.ghost{background:none;color:#fff;border:1px solid rgba(255,255,255,.4);font-size:15px;padding:10px;font-weight:400}
+  .vchk{display:flex;gap:20px;margin:6px 0 10px}.vchk label{display:flex;align-items:center;gap:6px;font-size:16px}.vchk input{width:20px;height:20px;margin:0}
+  .vtags{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0}.vtags span{background:#eef0f5;border-radius:10px;padding:1px 9px;font-size:13px}
+  .rep.vis .vby{display:block;opacity:.55;font-size:12px}.rep.vis .sb{margin-top:6px}
+  .qr{background:#fff;padding:8px;max-width:280px;margin:6px auto}.qr svg{width:100%;height:auto;display:block}
+  #report .seg button{font-size:14px;padding:10px 2px}
+  .switch{padding:3px 8px}.switch+.switch{margin-right:4px}
+  header .who .role{white-space:nowrap}
+  #app.helper header button[onclick="myPinOpen()"]{display:none}
+  ul.prep{margin:4px 0 2px;padding-left:20px;font-size:14px;line-height:1.55}ul.prep li{margin:1px 0}.ph2{display:block;font-size:13px;margin-top:6px}.frm{display:block;opacity:.6;font-size:12px;margin-top:2px}
 </style>
 </head>
 <body>
@@ -223,7 +234,7 @@
 
 <div id="app" class="hide">
   <header>
-    <div class="who"><span id="who">載入中…</span><button class="switch" onclick="logout()">切換使用者</button><button class="switch" onclick="myPinOpen()">改 PIN</button><button class="switch" onclick="refresh(true)" aria-label="重新整理">↻</button></div>
+    <div class="who"><span id="who">載入中…</span><button class="switch" onclick="logout()">切換使用者</button><button class="switch" onclick="myPinOpen()">改 PIN</button><button class="switch" onclick="fsPick()" aria-label="字體大小">字</button><button class="switch" onclick="refresh(true)" aria-label="重新整理">↻</button></div>
     <div class="date" id="today"></div>
   </header>
   <nav>
@@ -256,9 +267,10 @@
     </section>
 
     <section id="report" class="hide">
-      <div class="seg"><button id="seg-work" class="on" onclick="seg('work')">事務回報</button><button id="seg-stay" onclick="seg('stay')">在廟人員</button><button id="seg-repair" onclick="seg('repair')">報修</button><button id="seg-cash" onclick="seg('cash')">財務</button></div>
+      <div class="seg"><button id="seg-work" class="on" onclick="seg('work')">事務回報</button><button id="seg-stay" onclick="seg('stay')">在廟人員</button><button id="seg-repair" onclick="seg('repair')">報修</button><button id="seg-cash" onclick="seg('cash')">財務</button><button id="seg-log" onclick="seg('log')">紀錄</button></div>
       <div id="rRepair" style="display:none"><div id="rRepairBody"></div></div>
       <div id="rCash" style="display:none"><div id="rCashBody"></div></div>
+      <div id="rLog" style="display:none"><div id="rLogBody"></div></div>
       <div class="card" id="rStay" style="display:none">
         <label>今日在廟人員<span class="sub" id="stayDate"></span></label>
         <div id="stayRows"></div>
@@ -292,6 +304,10 @@
       <div id="leadBody"><div class="empty">載入中…</div></div>
     </section>
 
+    <section id="visit" class="hide">
+      <div id="visitBody"></div>
+    </section>
+
     <section id="schedule" class="hide">
       <div class="seg"><button id="sg-sched" class="on" onclick="schedSeg('sched')">班表</button><button id="sg-cal" onclick="schedSeg('cal')">行事曆</button></div>
       <div class="msg" id="mSched"></div>
@@ -303,7 +319,7 @@
 
 <div id="admin" class="hide">
   <header>
-    <div class="who"><span id="adWho">管理者</span><button class="switch" onclick="logout()">切換使用者</button><button class="switch" id="adPinBtn" onclick="myPinOpen()">改 PIN</button><button class="switch" onclick="refresh(true)" aria-label="重新整理">↻</button></div>
+    <div class="who"><span id="adWho">管理者</span><button class="switch" onclick="logout()">切換使用者</button><button class="switch" id="adPinBtn" onclick="myPinOpen()">改 PIN</button><button class="switch" onclick="fsPick()" aria-label="字體大小">字</button><button class="switch" onclick="refresh(true)" aria-label="重新整理">↻</button></div>
     <div class="date" id="adToday"></div>
   </header>
   <nav class="adnav">
@@ -335,12 +351,13 @@
 <div id="lightbox" class="hide" onclick="closePhoto()"><img id="lbImg" alt=""><div id="lbMsg"></div></div>
 <footer><img alt="德化" src="logo-mark.png"></footer>
 
-<script src="app.js?v=22"></script>
-<script src="admin.js?v=16"></script>
-<script src="check.js?v=4"></script>
-<script src="cash.js?v=6"></script>
+<script src="app.js?v=23"></script>
+<script src="admin.js?v=17"></script>
+<script src="check.js?v=5"></script>
+<script src="cash.js?v=7"></script>
 <script src="repair.js?v=3"></script>
-<script src="home.js?v=2"></script>
-<script src="push.js?v=5"></script>
+<script src="home.js?v=3"></script>
+<script src="visit.js?v=1"></script>
+<script src="push.js?v=6"></script>
 </body>
 </html>

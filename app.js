@@ -41,6 +41,24 @@ function login() {
   });
 }
 function setCode(name, pin) { CODE = name + '|' + pin; store('dh_id', CODE); store('dh_pin', null); store('dh_lastname', name); }
+// v7.0：掃 QR Code 登入（網址 #login=Base64(姓名|PIN)），讀完就從網址拿掉
+(function () {
+  var m = location.hash.match(/^#login=([^&]+)/); if (!m) return;
+  try { var c = decodeURIComponent(escape(atob(decodeURIComponent(m[1])))), i = c.lastIndexOf('|'); if (i > 0) setCode(c.slice(0, i), c.slice(i + 1)); } catch (e) {}
+  try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {}
+})();
+// 住廟輪值（共用帳號）：每支手機記住使用者的名字，送出時帶 who
+var HELPER = store('dh_helper') || '';
+function helperNeed(force) {
+  if (ROLE !== 'helper') return true;
+  if (HELPER && !force) return true;
+  var v = window.prompt('請輸入你的名字（簽到、檢核、來訪紀錄會寫上這個名字）', HELPER || '');
+  v = String(v || '').replace(/[|｜()（）]/g, '').trim().slice(0, 20);
+  if (!v) return !!HELPER && !force;
+  HELPER = v; store('dh_helper', v);
+  if ($('who')) $('who').innerHTML = esc(NAME) + '<span class="role">' + esc(HELPER) + '</span>';
+  return true;
+}
 
 // ===== 自己改 PIN（前賢是共用帳號，不開放）=====
 var myPinLen = 4;
@@ -64,16 +82,20 @@ function logout(text) {
   lock(false); msg('mClock', '');
   store('dh_pin', null); store('dh_id', null); CODE = null; NAME = ''; myPinClose();
   $('who').textContent = ''; $('sIn').textContent = '—'; $('sOut').textContent = '—';
+  if (ROLE === 'helper') { HELPER = ''; store('dh_helper', null); }
+  $('app').classList.remove('helper'); $('tab-report').classList.remove('hide');
   AD = null; TODO = null; TITLE = ''; homeSub = ''; CASH = null; cashArm = ''; cashPh = []; qPh = []; cashPr = ''; prRepair = null; REP = null; repPh = []; repArm = ''; CHK = null; CAL = null; DUTY = null; ROLE = 'staff'; $('tab-lead').classList.add('hide'); show('login'); msg('mLogin', text || '', text ? 'err' : '');
   if (!$('lname').value) $('lname').value = store('dh_lastname') || '';
   ($('lname').value ? $('pin') : $('lname')).focus();
 }
 
 function tab(t) {
-  ['clock', 'check', 'report', 'schedule', 'news', 'lead'].forEach(function (x) {
+  ['clock', 'check', 'report', 'schedule', 'news', 'lead', 'visit'].forEach(function (x) {
     $(x).classList.toggle('hide', x !== t);
-    $('tab-' + x).classList.toggle('on', x === t);
+    if ($('tab-' + x)) $('tab-' + x).classList.toggle('on', x === t || (t === 'visit' && x === 'clock'));
   });
+  if (t === 'visit' && typeof visitOpen === 'function') visitOpen('visitBody');
+  window.scrollTo(0, 0);
   if (t === 'check' && typeof chkLoad === 'function') { CHK_HOST = 'chkStaff'; chkRender(); chkLoad('chkStaff'); }
   if (t === 'schedule') { load(); if (schedMode === 'cal') calLoad('calStaff'); }
   if (t === 'news') newsSeen();
@@ -86,6 +108,7 @@ function apiGet(params) {
   return fetch(API + '?' + q).then(parse);
 }
 function apiPost(body) {
+  if (ROLE === 'helper' && HELPER && body && !body.who) body.who = HELPER;
   // 不設 Content-Type（預設 text/plain），避免瀏覽器先送預檢請求
   return fetch(API, { method: 'POST', body: JSON.stringify(body) }).then(parse);
 }
@@ -120,13 +143,15 @@ function load() {
 }
 function applyStatus(r) {
     NAME = r.name;
-    ROLE = r.leader ? 'leader' : 'staff';
+    ROLE = r.helper ? 'helper' : r.leader ? 'leader' : 'staff';
+    $('app').classList.toggle('helper', !!r.helper);
     $('tab-lead').classList.toggle('hide', !r.leader);
+    $('tab-report').classList.toggle('hide', !!r.helper);
     $('seg-cash').classList.toggle('hide', !!r.leader);          // 組員在「回報」裡有報修、財務；組長在「管理」裡
     $('seg-repair').classList.toggle('hide', !!r.leader);
     if (r.leader && ($('rCash').style.display !== 'none' || $('rRepair').style.display !== 'none')) seg('work');
     if (!r.leader && !$('lead').classList.contains('hide')) tab('clock');
-    $('who').innerHTML = esc(r.name) + (r.leader ? '<span class="role">組長</span>' : '');
+    $('who').innerHTML = esc(r.name) + (r.leader ? '<span class="role">組長</span>' : r.helper && HELPER ? '<span class="role">' + esc(HELPER) + '</span>' : '');
     $('today').textContent = r.today + '（' + WEEK[new Date(r.today + 'T00:00:00').getDay()] + '）';
     if (!$('rDate').value) $('rDate').value = r.today;
     if (r.areas && r.areas.join() !== AREAS.join()) { AREAS = r.areas; buildStay(true); }
@@ -142,8 +167,9 @@ function applyStatus(r) {
     renderSchedule(r.schedule, r.today, r.days || 60);
     renderNews(r.news);
     if (!$('news').classList.contains('hide')) newsSeen();
-    renderPushCards();
+    if (r.helper) $('pushStaff').innerHTML = ''; else renderPushCards();
     if (typeof chkLoad === 'function') { CHK_HOST = 'chkStaff'; chkRender(); chkLoad('chkStaff'); }
+    if (r.helper && !HELPER) setTimeout(function () { if (helperNeed()) homeStaff(r); }, 300);
 }
 // 打開 App：有上次的資料就立刻畫出來
 function startCached() {
@@ -166,8 +192,18 @@ function festCard(list, today) {
     var when = n === 0 ? '今天' : n === 1 ? '明天' : '還有 ' + n + ' 天';
     return '<div class="frow' + (n <= x.lead ? ' near' : '') + '"><div><b>' + (d.getMonth() + 1) + '/' + d.getDate() + '（' + WEEK[d.getDay()] + '）</b> <small>' + esc(x.lunar) + '</small></div>'
       + '<div class="fn">' + esc(x.name) + (x.rite ? ' <small>' + esc(x.rite) + '</small>' : '') + '<span class="fw">' + when + '</span></div>'
-      + (x.prep ? '<small class="fp">準備：' + esc(x.prep) + '</small>' : '') + '</div>';
+      + (x.prep ? '<div class="fp">' + prepHtml(x.prep) + '</div>' : '')
+      + (x.remind && x.remind.length ? '<small class="frm">推播提醒：' + x.remind.map(md).join('、') + '</small>' : '') + '</div>';
   }).join('') + '</div>';
+}
+// v7.0：準備事項一項一行（「前兩週：」「前一天：」當小標題）
+function prepHtml(t) {
+  return String(t || '').split('\n').map(function (line) {
+    var m = line.match(/^(前兩週|前一天)：(.*)$/), head = m ? m[1] : '', body = m ? m[2] : line;
+    var items = body.split('；').map(function (s) { return s.trim(); }).filter(String);
+    if (!items.length) return '';
+    return (head ? '<b class="ph2">' + head + '</b>' : '') + '<ul class="prep">' + items.map(function (s) { return '<li>' + esc(s) + '</li>'; }).join('') + '</ul>';
+  }).join('');
 }
 function festTag(ds) {
   return FEST.filter(function (x) { return x.date === ds; }).map(function (f) {
@@ -242,7 +278,8 @@ function calHtml() {
     } else {
       var f = e.f;
       h += '<div class="crow">' + left + '<div class="cn"><span class="ct ' + e.kind + '">' + e.kind + '</span><b>' + esc(f.name) + '</b>' + (f.rite ? ' <small>' + esc(f.rite) + '</small>' : '')
-         + (f.prep ? '<details><summary>準備事項</summary>' + esc(f.prep).replace(/\n/g, '<br>') + '</details>' : '') + '</div></div>';
+         + (f.prep ? '<details><summary>準備事項</summary>' + prepHtml(f.prep) + '</details>' : '')
+         + (f.remind && f.remind.length ? '<small>推播提醒：' + f.remind.map(md).join('、') + '</small>' : '') + '</div></div>';
     }
   });
   if (!n) h += '<div class="empty">沒有資料</div>';
@@ -369,12 +406,13 @@ document.addEventListener('change', function (e) {
 
 // ===== 回報：事務回報／住廟回報切換 =====
 function seg(t) {
-  ['work', 'stay', 'repair', 'cash'].forEach(function (x) {
+  ['work', 'stay', 'repair', 'cash', 'log'].forEach(function (x) {
     $('r' + x.charAt(0).toUpperCase() + x.slice(1)).style.display = t === x ? '' : 'none';
     $('seg-' + x).classList.toggle('on', t === x);
   });
   if (t === 'cash') cashOpen('rCashBody');
   if (t === 'repair') repOpen('rRepairBody');
+  if (t === 'log') feedLoad();
 }
 
 // 住廟回報：10 列，左邊選區域、右邊填姓名；空白列不送出。日期＝送出當天

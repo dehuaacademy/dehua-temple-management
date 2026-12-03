@@ -98,7 +98,7 @@ function pushCard(msgId) {
   return '<div class="card push"><label>🔔 通知</label>' + body + '<div class="msg" id="' + msgId + '"></div></div>';
 }
 function renderPushCards() {
-  if ($('pushStaff')) $('pushStaff').innerHTML = pushCard('mPush');
+  if ($('pushStaff')) $('pushStaff').innerHTML = ROLE === 'helper' ? '' : pushCard('mPush');
   if ((ROLE === 'admin' || ROLE === 'viewer') && adTab === 'news') adRender();
 }
 

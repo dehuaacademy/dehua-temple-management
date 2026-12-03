@@ -19,7 +19,9 @@ var IC = {
   chart: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
   doc: '<path d="M9 4h6l1 2h3v14H5V6h3zM9 12h6M9 16h4"/>',
-  lead: '<path d="M4 6h16M4 12h16M4 18h16"/>'
+  lead: '<path d="M4 6h16M4 12h16M4 18h16"/>',
+  visit: '<circle cx="9" cy="8" r="3.5"/><path d="M2 20c0-3.5 3-5.5 7-5.5s7 2 7 5.5M17 8v6M14 11h6"/>',
+  user: '<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/>'
 };
 function svg(n, s) {
   return '<svg width="' + (s || 24) + '" height="' + (s || 24) + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + (IC[n] || '') + '</svg>';
@@ -55,6 +57,7 @@ function goCal() {
 }
 function goReport(s) { tab('report'); seg(s); }
 function goLead(t) { tab('lead'); leadGo(t); }
+function goVisit() { if (ROLE === 'admin' || ROLE === 'viewer') adTabGo('visit'); else tab('visit'); }
 
 // ===== 組員、組長：首頁（原「簽到退」分頁）=====
 var TODO = null;
@@ -62,6 +65,7 @@ function homeStaff(r) {
   TODO = r.todo || TODO || {};
   clockBtns();
   var t = TODO, h = '';
+  if (ROLE === 'helper') { homeHelper(r); staffBadges(); return; }
   if (ROLE === 'leader') {
     var rows = '', rp = t.repair || {}, c = t.cash || {};
     if (rp.open) rows += todoRow('報修待處理', rp.open, "goLead('repair')", rp.urgent ? rp.urgent + ' 件緊急' : '');
@@ -75,12 +79,36 @@ function homeStaff(r) {
   }
   $('homeTodo').innerHTML = h;
   var g = ROLE === 'leader'
-    ? tile('report', '事務回報', "goReport('work')") + tile('stay', '在廟人員', "goReport('stay')") + tile('cal', '排班', "goLead('sched')")
-      + tile('tool', '報修', "goLead('repair')", (t.repair || {}).open) + tile('cash', '零用金', "goLead('cash')") + tile('doc', '回報紀錄', "goLead('log')")
-    : tile('report', '事務回報', "goReport('work')") + tile('stay', '在廟人員', "goReport('stay')")
-      + tile('tool', '報修', "goReport('repair')") + tile('cash', '代墊／請購', "goReport('cash')");
-  $('homeTiles').innerHTML = '<div class="tiles ' + (ROLE === 'leader' ? 't3' : 't2') + '">' + g + '</div>';
+    ? tile('report', '事務回報', "goReport('work')") + tile('stay', '在廟人員', "goReport('stay')") + tile('visit', '來訪登記', 'goVisit()')
+      + tile('cal', '排班', "goLead('sched')") + tile('tool', '報修', "goLead('repair')", (t.repair || {}).open) + tile('cash', '零用金', "goLead('cash')")
+    : tile('report', '事務回報', "goReport('work')") + tile('stay', '在廟人員', "goReport('stay')") + tile('visit', '來訪登記', 'goVisit()')
+      + tile('tool', '報修', "goReport('repair')") + tile('cash', '代墊／請購', "goReport('cash')") + tile('doc', '紀錄', "goReport('log')");
+  $('homeTiles').innerHTML = '<div class="tiles t3">' + g + '</div>';
   staffBadges();
+}
+// ===== v7.0 住廟輪值（共用帳號）首頁：簽到＝登記今日在廟；勾檢核；來訪登記 =====
+var HELPER_ST = null;
+function homeHelper(r) {
+  HELPER_ST = r;
+  var mine = (r.stayToday || []).filter(function (x) { return HELPER && x.name === HELPER && /^住廟輪值/.test(x.by); })[0];
+  var h = '<div class="card hero"><div class="hh"><b class="gold">' + (dutyArea() ? '本週輪值：' + esc(dutyArea()) : '住廟輪值') + '</b></div>'
+    + '<div class="big2">' + (HELPER ? esc(HELPER) + ' 您好' : '請先填名字') + '</div>'
+    + (mine ? '<div class="hl"><span>✓ 今天 ' + esc(mine.time) + ' 已簽到（登記在廟）</span></div>'
+            : '<button class="hb" onclick="helperSign(this)">簽到（登記今日在廟）</button>')
+    + '<button class="hb ghost" onclick="helperNeed(true);homeStaff(HELPER_ST)">不是 ' + (HELPER ? esc(HELPER) : '我') + '？換人</button></div>';
+  var st = r.stayToday || [];
+  h += '<div class="card"><h3 class="ah">今日在廟人員（' + st.length + ' 位）</h3>' + (st.length ? st.map(function (x) {
+    return '<div class="lrow"><span>' + esc(x.area) + '</span><span>' + esc(x.name) + (x.duty ? '・' + esc(x.duty) : '') + '</span><small>' + esc(x.time) + '</small></div>'; }).join('') : '<div class="empty">還沒有人登記</div>') + '</div>';
+  $('homeTodo').innerHTML = h;
+  $('homeTiles').innerHTML = '<div class="tiles t2">' + tile('check', '今日檢核', "tab('check')") + tile('visit', '來訪登記', 'goVisit()')
+    + tile('cal', '行事曆', 'goCal()') + tile('bell', '公告', "tab('news')") + '</div>';
+}
+function helperSign(btn) {
+  if (!helperNeed()) return;
+  btn.disabled = true;
+  apiPost({ action: 'stay', u: CODE, rows: [{ area: dutyArea() }] }).then(function (r) {
+    toast('已簽到 ' + r.time + '，登記為今日在廟'); load();
+  }).catch(function (e) { btn.disabled = false; toast('⚠️ ' + e.message); });
 }
 // 簽到前只顯示「簽到」，簽到後只顯示「簽退」
 function clockBtns() {
@@ -93,6 +121,7 @@ function staffBadges() {
   var t = TODO || {}, left = 0;
   if (typeof CHK !== 'undefined' && CHK && typeof chkCount === 'function') { var cc = chkCount(); left = cc.total - cc.done; }
   else if (t.chk) left = t.chk.total - t.chk.done;
+  if (ROLE === 'helper') { navSet('tab-check', '', left > 0 ? left : 0); return; }
   navSet('tab-check', '', left > 0 ? left : 0);
   if (ROLE === 'leader') navSet('tab-lead', '', ((t.repair || {}).open || 0) + ((t.cash || {}).adv || 0));
 }
@@ -107,8 +136,8 @@ var NAV_BY = {
 };
 function navList() { return ROLE === 'viewer' ? (NAV_BY[TITLE] || NAV_BY['前賢']) : NAV_BY.admin; }
 function moreList() {
-  if (ROLE !== 'viewer') return [['people', '人員', 'people'], ['log', '紀錄與補登', 'doc'], ['news', '公告', 'mega'], ['repair', '報修', 'tool'], ['settings', '設定', 'gear']];
-  var l = [['log', '回報', 'doc'], ['repair', '報修', 'tool']];
+  if (ROLE !== 'viewer') return [['people', '人員', 'people'], ['log', '紀錄與補登', 'doc'], ['visit', '來訪紀錄', 'visit'], ['news', '公告', 'mega'], ['repair', '報修', 'tool'], ['settings', '設定', 'gear']];
+  var l = [['log', '回報', 'doc'], ['visit', '來訪紀錄', 'visit'], ['repair', '報修', 'tool']];
   if (navList().indexOf('cash') < 0) l.push(['cash', '財務（唯讀）', 'cash']);
   return l;
 }
@@ -141,7 +170,7 @@ function adHomeTop() {
   if (c.adv) rows += todoRow('代墊待組長還款', c.adv, "goCash('month')", nn0(c.advAmt) + ' 元');
   h += '<div class="card todo"><h3>卡住的事</h3>' + (rows || '<div class="tnone">目前沒有卡住的事 ✓</div>') + '</div>';
   h += '<div class="tiles t3">' + tile('people', '人員', "adTabGo('people')") + tile('doc', '紀錄', "adTabGo('log')") + tile('mega', '發公告', "adTabGo('news')")
-     + tile('tool', '報修', "adTabGo('repair')", rp.open) + tile('cal', '行事曆', 'goCal()') + tile('gear', '設定', "adTabGo('settings')") + '</div>';
+     + tile('tool', '報修', "adTabGo('repair')", rp.open) + tile('visit', '來訪紀錄', 'goVisit()') + tile('gear', '設定', "adTabGo('settings')") + '</div>';
   return h;
 }
 
@@ -194,3 +223,55 @@ function contactsHtml(rg) {
   });
   return h + '</div>';
 }
+
+// ===== v7.0：組員也看得到最近的事務回報、在廟人員紀錄（回報分頁「紀錄」）=====
+function feedLoad() {
+  var who = CODE;
+  if (!$('rLogBody').innerHTML) $('rLogBody').innerHTML = '<div class="card"><div class="empty">載入中…</div></div>';
+  apiPost({ action: 'admin', op: 'feed', u: CODE }).then(function (d) {
+    if (CODE !== who) return;
+    $('rLogBody').innerHTML = feedHtml(d);
+    if (typeof loadThumbs === 'function') loadThumbs();
+  }).catch(function (e) { $('rLogBody').innerHTML = '<div class="card"><div class="empty">' + esc(e.message) + '</div></div>'; });
+}
+function feedHtml(d) {
+  var h = '<div class="card"><h3 class="ah">最近的事務回報</h3>' + ((d.reports || []).length ? '' : '<div class="empty">還沒有回報</div>');
+  (d.reports || []).forEach(function (r) {
+    h += '<div class="rep"><div><b>' + esc(r.name) + '</b> <span class="kind' + (r.kind === '異常回報' ? ' bad' : '') + '">' + esc(r.kind) + '</span><small>' + esc(r.date) + ' ' + esc(r.time) + '</small></div>'
+       + '<p>' + esc(r.text) + '</p>' + (r.photos.length ? '<div class="pl">' + r.photos.map(thumbHtml).join('') + '</div>' : '') + '</div>';
+  });
+  h += '</div><div class="card"><h3 class="ah">最近的在廟人員紀錄</h3>' + ((d.stays || []).length ? '' : '<div class="empty">還沒有在廟人員紀錄</div>');
+  var cur = '';
+  (d.stays || []).forEach(function (s) {
+    if (s.date !== cur) { cur = s.date; h += '<div class="mon">' + dlabel(s.date) + '</div>'; }
+    h += '<div class="lrow"><span>' + esc(s.area) + '</span><span>' + esc(s.name) + (s.duty ? '・' + esc(s.duty) : '') + '</span><small>' + esc(s.by) + '</small></div>';
+  });
+  return h + '</div>';
+}
+
+// ===== v7.0 字體大小：iPhone／iPad 跟著系統「文字大小」；再乘上 App 內的設定（存在這支手機）=====
+// Android 的 App 由 Chrome 依手機字型大小縮放，這裡不重複處理
+var FS_LEVELS = [['小', 0.9], ['標準', 1], ['大', 1.15], ['特大', 1.3]];
+function isIOS() { return /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1); }
+function sysScale() {
+  try {
+    if (!isIOS() || !(window.CSS && CSS.supports && CSS.supports('font', '-apple-system-body'))) return 1;
+    var p = document.createElement('span');
+    p.style.cssText = 'font:-apple-system-body;position:absolute;visibility:hidden'; p.textContent = 'x';
+    document.body.appendChild(p);
+    var px = parseFloat(getComputedStyle(p).fontSize) || 17; p.parentNode.removeChild(p);
+    return Math.max(0.85, Math.min(2.2, px / 17));
+  } catch (e) { return 1; }
+}
+function fsUser() { var v = Number(store('dh_fs')); return v > 0 ? v : 1; }
+function fsApply() { document.body.style.zoom = String(Math.round(sysScale() * fsUser() * 100) / 100); }
+function fsPick() {
+  var cur = fsUser(), i = 0;
+  FS_LEVELS.forEach(function (x, k) { if (Math.abs(x[1] - cur) < 0.01) i = k; });
+  var nx = FS_LEVELS[(i + 1) % FS_LEVELS.length];
+  store('dh_fs', String(nx[1])); fsApply();
+  toast('字體：' + nx[0] + (sysScale() !== 1 ? '（已配合手機的文字大小）' : '') + '，再按一次換下一級');
+}
+document.addEventListener('DOMContentLoaded', fsApply);
+window.addEventListener('pageshow', fsApply);
+document.addEventListener('visibilitychange', function () { if (!document.hidden) fsApply(); });

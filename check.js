@@ -83,6 +83,7 @@ function chkSend(sec, item, v) {
   });
 }
 function chkToggle(sec, item) {
+  if (typeof helperNeed === 'function' && !helperNeed()) return;
   var k = sec + '｜' + item, on = !(CHK.state[k] || {}).v;
   CHK.state[k] = on ? { v: '✓', by: NAME || '', at: '…' } : {};   // 先畫出來，送出失敗再還原
   chkRender();
@@ -92,6 +93,7 @@ function chkToggle(sec, item) {
   });
 }
 function chkSave(sec, item, id) {
+  if (typeof helperNeed === 'function' && !helperNeed()) return;
   var v = $(id).value.trim();
   $(id).blur();
   chkSend(sec, item, v).then(function () { toast('已儲存'); })

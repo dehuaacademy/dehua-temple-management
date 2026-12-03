@@ -23,7 +23,7 @@
  * 每天早上自動檢查未來 7 天，有哪天沒人排班就推播提醒（觸發器由 setup() 建立）。
  */
 
-var VERSION = '6.9';          // 每次更新遞增；更新器用 ?action=ping 確認新版已上線
+var VERSION = '7.0';          // 每次更新遞增；更新器用 ?action=ping 確認新版已上線
 
 var CONFIG = {
   TEMPLE_LAT: 23.783748,      // 發一靈隱德化宮
@@ -66,6 +66,8 @@ var SHEETS = {
   fest:     { name: '節日',     header: ['日期', '農曆', '節日', '類型', '禮節', '備註'] },
   duty:     { name: '輪值',     header: ['起日', '迄日', '區域', '備註'] },
   regions:  { name: '區域',     header: ['區域', '負責前賢', '服務正', '服務副', '電話', '說明'] },
+  hol:      { name: '假日',     header: ['日期', '名稱'] },
+  visit:    { name: '來訪',     header: ['編號', '日期', '時間', '來訪者', '單位／團體', '人數', '事由', '接待人', '用餐', '住宿', '離開時間', '備註', '照片1', '照片2', '照片3', '登記人'] },
   repairs:  { name: '報修',     header: ['編號', '建立時間', '回報人', '地點', '狀況', '緊急', '照片1', '照片2', '照片3', '狀態', '處理人', '更新時間', '處理說明', '請購單號'] },
   stats:    { name: '統計',     header: ['月份', '姓名', '排班天數', '出勤天數', '實際出勤時數', '缺簽退天數', '更新時間'] }
 };
@@ -81,7 +83,8 @@ var SETTINGS = [
   ['推播：缺人檢查', '是',  '是／否（每天 8 點檢查未來 7 天；管理者和同仁都會收到）'],
   ['推播：ntfy',     '是',  '是／否（舊的 ntfy 通知；App 推播穩定後可以關掉）'],
   ['推播：零用金',   '是',  '是／否（請購、支出、撥款、低餘額通知）'],
-  ['推播：節日',     '是',  '是／否（初一十五前 2 天、聖誕成道前 3 天、老母大典／冬至／中元／班程前 7 天、大型班程前 14 天與前 1 天、打掃前 1 天提醒組長和管理者）'],
+  ['推播：節日',     '是',  '是／否（每個節日前 3 個工作天、前 1 個工作天各提醒一次，大型班程另外前 14 天；工作天＝週一～五、不含「假日」分頁；推給組員、組長、管理者）'],
+  ['來訪事由',       '參拜（需要接待）,參訪團體,法會／班程,洽公（機關、里長、公所）,廠商／送貨,維修／施工,親友探訪,媒體採訪,其他', '來訪登記的事由選項，用逗號分隔'],
   ['推播：輪值',     '是',  '是／否（換區前一天提醒組長和管理者下一區是誰）'],
   ['推播：報修',     '是',  '是／否（新報修通知組長和管理者；緊急的也通知執行長；完成時通知回報人）'],
   ['零用金科目',     '香燭供品,供果供品,食材,餐點,清潔用品,文具,水電修繕,設備,住宿寢具,佛具,活動班程,印刷文宣,交通,雜支', '用逗號分隔'],
@@ -96,7 +99,16 @@ var SETTINGS = [
 var _cfg = null;
 
 // ===== 角色 =====
-var ROLES = ['組員', '組長', '前賢', '執行長', '財務', '管理者'];
+var ROLES = ['組員', '組長', '前賢', '執行長', '財務', '管理者', '住廟輪值'];
+// v7.0「住廟輪值」：當週輪值前賢共用的帳號（掃 QR Code 登入、不用打 PIN）。能：簽到（＝登記今日在廟）、勾檢核、登記來訪、看班表／行事曆／公告
+// 每支手機第一次使用時填自己的名字，紀錄寫「住廟輪值（名字）」
+var HELPER_ROLE = '住廟輪值';
+function actor_(me, b) {
+  if (me.role !== HELPER_ROLE) return me.name;
+  var w = String((b && b.who) || '').replace(/[|｜()（）\n]/g, '').trim().slice(0, 20);
+  if (!w) throw new Error('請先填你的名字');
+  return me.name + '（' + w + '）';
+}
 var VIEW_ROLES = ['前賢', '執行長', '財務'];     // 唯讀看出勤（排班、回報、公告）
 var PUSH_DESC = { '組員': '公告、缺人提醒和報修結果', '組長': '簽到退、異常回報、缺人提醒、節日、報修、財務和公告', '前賢': '公告和異常回報',
                   '執行長': '公告、請購核准和緊急報修', '財務': '公告和財務', '管理者': '簽到退、異常回報、缺人提醒、節日、報修和財務' };
@@ -105,7 +117,7 @@ var PUSH_DESC = { '組員': '公告、缺人提醒和報修結果', '組長': '�
 // App 裡任何寫入都會立刻清掉相關快取；直接改試算表會由 onEdit 清掉全部快取
 var CACHE_TTL = 600;
 var CK = { users: 'c_users', settings: 'c_settings', shifts: 'c_shifts_', news: 'c_news_', clock: 'c_clock_',
-           reports: 'c_reports', stays: 'c_stays', dev: 'c_dev', photos: 'c_photos', cash: 'c_cash', preq: 'c_preq', repairs: 'c_repairs', locs: 'c_locs', fest: 'c_fest', duty: 'c_duty', regions: 'c_regions', chkItems: 'c_chkitems', chk: 'c_chk_' };   // 結尾是 _ 的會加上今天日期
+           reports: 'c_reports', stays: 'c_stays', dev: 'c_dev', photos: 'c_photos', cash: 'c_cash', preq: 'c_preq', repairs: 'c_repairs', locs: 'c_locs', fest: 'c_fest', duty: 'c_duty', regions: 'c_regions', chkItems: 'c_chkitems', hol: 'c_hol', visit: 'c_visit', chk: 'c_chk_' };   // 結尾是 _ 的會加上今天日期
 var _users = null, _bustKeys = [];
 function cache_(key, loader) {
   var c = CacheService.getScriptCache(), v = null;
@@ -174,7 +186,8 @@ function cfg_() {
     cashExempt: splitList_(map['免核准科目']),
     cashLow: Number(map['零用金低餘額(元)']) || 2000,
     cashQuota: { '德化宮': Number(map['零用金額度：德化宮']) || 20000, '基金會': Number(map['零用金額度：基金會']) || 10000 },
-    entCats: { '德化宮': splitList_(map['德化宮科目']), '基金會': splitList_(map['基金會科目']) }
+    entCats: { '德化宮': splitList_(map['德化宮科目']), '基金會': splitList_(map['基金會科目']) },
+    visitReasons: splitList_(map['來訪事由'])
   };
   return _cfg;
 }
@@ -205,6 +218,7 @@ function doPost(e) {
     if (body.action === 'check')  return check_(body);
     if (body.action === 'me')     return me_(body);
     if (body.action === 'cal')    return cal_(body);
+    if (body.action === 'visit')  return visit_(body);
     throw new Error('未知的操作');
   });
 }
@@ -228,7 +242,10 @@ function status_(code) {
   if (who.role === '管理者') return { name: who.name, role: 'admin', today: today };
   if (VIEW_ROLES.indexOf(who.role) >= 0) return { name: who.name, role: 'viewer', title: who.role, today: today };
   var name = who.name;
-  var res = { name: name, leader: who.role === '組長', today: today, clock: { 簽到: null, 簽退: null }, schedule: [] };
+  var res = { name: name, leader: who.role === '組長', helper: who.role === HELPER_ROLE, today: today, clock: { 簽到: null, 簽退: null }, schedule: [] };
+  if (res.helper) {   // 今天已登記在廟的人（簽到按鈕判斷用）
+    try { res.stayToday = stayToday_(today); } catch (e) { res.stayToday = []; }
+  }
 
   clockToday_().forEach(function (c) {
     if (c.name !== name) return;
@@ -439,7 +456,7 @@ function chkState_(date) {
   return cache_(key, load);
 }
 function check_(b) {
-  var me = auth_(b.u), can = ['組員', '組長', '管理者'].indexOf(me.role) >= 0, today = day_(0);
+  var me = auth_(b.u), can = ['組員', '組長', '管理者', HELPER_ROLE].indexOf(me.role) >= 0, today = day_(0);
   if (b.op === 'list') {
     ensureEveningTrigger_();
     var yday = day_(-1), prev = chkState_(yday), handover = {};
@@ -460,9 +477,10 @@ function check_(b) {
       if (def.type !== 'text' && v && cur.v) return { key: key, v: cur.v, by: cur.by, at: cur.at, already: true, state: chkState_(today) };
       if (def.type !== 'text' && !v && !cur.v) return { key: key, v: '', state: chkState_(today) };
       var now = new Date();
-      sheet_('chkLog').appendRow(["'" + today, sec, item, v, me.name, "'" + fmt_(now, 'HH:mm:ss')]);
+      var by = actor_(me, b);
+      sheet_('chkLog').appendRow(["'" + today, sec, item, v, by, "'" + fmt_(now, 'HH:mm:ss')]);
       bust_(['chk']);
-      return { key: key, v: v, by: me.name, at: fmt_(now, 'HH:mm'), state: chkState_(today) };
+      return { key: key, v: v, by: by, at: fmt_(now, 'HH:mm'), state: chkState_(today) };
     } finally { lock.releaseLock(); }
   }
   throw new Error('未知的檢核操作');
@@ -559,8 +577,23 @@ function onOpen() {
 
 // ===== 住廟回報：一次送出多位（區域＋姓名），日期即送出當天 =====
 var STAY_DUTIES = ['常駐', '輪值', '其他'];   // 在廟人員的「要務」選項（v6.9：事務→要務、志工→常駐、拿掉天廚；舊資料照舊顯示）
+function stayToday_(today) {
+  var sh = sheet_('stay'), last = sh.getLastRow(), out = [];
+  if (last < 2) return out;
+  var st = Math.max(2, last - 200);
+  sh.getRange(st, 1, last - st + 1, 7).getDisplayValues().forEach(function (r) {
+    if (normDate_(r[0]) === today) out.push({ time: hhmm_(r[1]), by: r[2], area: r[3], name: r[4], duty: r[6] });
+  });
+  return out;
+}
 function stay_(b) {
-  var who = user_(b.u);
+  var au = auth_(b.u), who;
+  if (au.role === HELPER_ROLE) {   // 住廟輪值「簽到」：自己一列，區域＝本週輪值區
+    who = actor_(au, b);
+    var me1 = String(b.who || '').trim().slice(0, 30), d0 = dutyOn_(day_(0));
+    b.rows = [{ area: (b.rows && b.rows[0] && b.rows[0].area) || (d0 && d0.area) || cfg_().areas[0], name: me1, duty: '輪值' }];
+    if (stayToday_(day_(0)).some(function (x) { return x.name === me1 && /^住廟輪值/.test(x.by); })) throw new Error(me1 + ' 今天已經簽到過了');
+  } else who = user_(b.u);
   var rows = (Array.isArray(b.rows) ? b.rows : []).map(function (r) {
     return { area: String(r && r.area || '').trim(), name: String(r && r.name || '').trim(), duty: String(r && r.duty || '').trim() };
   }).filter(function (r) { return r.name; });
@@ -583,6 +616,8 @@ function stay_(b) {
 // ===== 管理者介面 =====
 function admin_(b) {
   var me = auth_(b.u);
+  // v7.0：所有角色都能看最近的事務回報、在廟人員紀錄（組員也可以）
+  if (b.op === 'feed') { var ov = overview_(day_(0), 'viewer', null); return { today: ov.today, reports: ov.reports, stays: ov.stays }; }
   var LEADER_OPS = ['overview', 'shift', 'clockFix'];   // 組長可以做的管理操作
   var VIEWER_OPS = ['overview'];                        // 前賢只能看
   var allowed = me.role === '管理者' || (me.role === '組長' && LEADER_OPS.indexOf(b.op) >= 0) || (VIEW_ROLES.indexOf(me.role) >= 0 && VIEWER_OPS.indexOf(b.op) >= 0);
@@ -599,7 +634,7 @@ function admin_(b) {
       if (/[|｜]/.test(name)) throw new Error('姓名不能有「|」');
       if (users_().some(function (u) { return u.name === name; })) throw new Error('已經有「' + name + '」了');
       var pin = newPin_(b.pin);
-      var nrole = VIEW_ROLES.indexOf(b.role) >= 0 ? b.role : '組員';
+      var nrole = [HELPER_ROLE].concat(VIEW_ROLES).indexOf(b.role) >= 0 ? b.role : '組員';
       bust_(['users', 'dev']);
       sheet_('users').appendRow(["'" + pin, name, '是', nrole]);
       log_(me.name, '新增人員', name + (nrole !== '組員' ? '（' + nrole + '）' : ''));
@@ -616,7 +651,7 @@ function admin_(b) {
 
     if (op === 'setRole') {
       if (target.role === '管理者') throw new Error('管理者帳號不能改角色');
-      var role = ['組長'].concat(VIEW_ROLES).indexOf(b.role) >= 0 ? b.role : '組員';
+      var role = ['組長', HELPER_ROLE].concat(VIEW_ROLES).indexOf(b.role) >= 0 ? b.role : '組員';
       bust_(['users', 'dev']);
       sheet_('users').getRange(target.row, 4).setValue(role);
       log_(me.name, '角色改為' + role, target.name);
@@ -732,8 +767,51 @@ function admin_(b) {
 // ===== 節日提醒：「節日」分頁一列一天（同一天多個節日用「、」併在一起）=====
 // 類型：初一十五、聖誕成道、老母大典、冬至、中元、班程（班程等臨時活動可以直接在分頁加一列）
 // 提前幾天推播（陣列＝推好幾次）；提示＝只顯示不推播
+// v7.0：改成「前 3 個工作天＋前 1 個工作天」各推一次；大型班程另外前 14 天（採購）。工作天＝週一～五、不是「假日」分頁裡的日子
+// 提醒日遇到週末或假日就往前找工作天，所以中間有連假時會自動提早
 var FEST_LEAD = { '初一十五': [2], '聖誕成道': [3], '老母大典': [7], '冬至': [7], '中元': [7], '班程': [7], '大型班程': [14, 1], '打掃': [1], '提示': [] };
 function festLeads_(t) { return FEST_LEAD[t] || [3]; }
+var FEST_NO_PUSH = ['提示'];
+// 「假日」分頁：政府辦公日曆表的放假日（週一～五才需要列；廟裡自己的休息日也可以加）
+var HOL_SEED = [
+  ['2026-12-25', '行憲紀念日'],
+  ['2027-01-01', '開國紀念日'], ['2027-02-04', '小年夜'], ['2027-02-05', '除夕'], ['2027-02-08', '春節（初三）'],
+  ['2027-02-09', '春節補假'], ['2027-02-10', '春節補假'], ['2027-03-01', '和平紀念日補假'], ['2027-04-05', '清明節'],
+  ['2027-04-06', '兒童節補假'], ['2027-04-30', '勞動節補假'], ['2027-06-09', '端午節'], ['2027-09-15', '中秋節'],
+  ['2027-09-28', '教師節'], ['2027-10-11', '國慶日補假'], ['2027-10-25', '光復節'], ['2027-12-24', '行憲紀念日補假'],
+  ['2027-12-31', '開國紀念日補假']
+];
+function holAll_() {
+  return cache_(CK.hol, function () {
+    var sh = sheet_('hol');
+    if (sh.getLastRow() < 2) sh.getRange(2, 1, HOL_SEED.length, 2).setValues(HOL_SEED.map(function (r) { return ["'" + r[0], r[1]]; }));
+    var out = {};
+    sh.getRange(2, 1, sh.getLastRow() - 1, 2).getDisplayValues().forEach(function (r) { var d = normDate_(r[0]); if (d) out[d] = String(r[1]).trim() || '假日'; });
+    return out;
+  });
+}
+function isWork_(date) { var w = dow_(date); return w >= 1 && w <= 5 && !holAll_()[date]; }
+// date 之前第 n 個工作天
+function prevWork_(date, n) {
+  var d = date, k = 0;
+  for (var i = 0; i < 60 && k < n; i++) { d = dayAfter_(d, -1); if (isWork_(d)) k++; }
+  return d;
+}
+// 一個節日的提醒日：[{date, at}]；at＝'w3'（前 3 工作天）、'w1'（前 1 工作天）、'd14'（大型班程前 14 天，遇假日往前）
+function festRemind_(x) {
+  var types = x.types.filter(function (t) { return FEST_NO_PUSH.indexOf(t) < 0; });
+  if (!types.length) return [];
+  var out = [], seen = {};
+  function add(d, at) { if (!seen[d]) { seen[d] = 1; out.push({ date: d, at: at }); } }
+  if (types.indexOf('大型班程') >= 0) {
+    var d14 = dayAfter_(x.date, -14);
+    if (!isWork_(d14)) d14 = prevWork_(d14, 1);
+    add(d14, 'd14');
+  }
+  add(prevWork_(x.date, 3), 'w3');
+  add(prevWork_(x.date, 1), 'w1');
+  return out.sort(function (a, b) { return a.date < b.date ? -1 : 1; });
+}
 // 大型班程（三天班等）依 v0.7「三天、大型班程支援」：前兩週採購、前一日整理
 var FEST_PREP_AT = { '大型班程': {
   14: '水果：廟務經理協助採購；素料：三天輪值地區餐廚；壽桃：廟務經理聯繫吳兄仁福；鮮花：廟務經理協助採購',
@@ -742,7 +820,7 @@ var FEST_PREP_AT = { '大型班程': {
 var FEST_PREP = {   // 依廟務經辦 v0.7「節日供品準備」
   '初一十五': '供果 56 盤（無極宮15、德化宮15、會議室5、仙德樓11、彌勒院5、祖師祠5）；素料 5 盤（無極宮）由輪值前賢準備；先人 2 大盤綜合果（用先人專用供盤，不用仙佛供盤）',
   '聖誕成道': '確認已有 5 盤供果（供在哪幾殿：待確認），不足要採購；可供水果、餅乾、麵包、糖果或自製餐點；饅頭、包子、水餃、麵線要蒸煮，不可整包生麵線',
-  '老母大典': '統一採購聯繫：供果、壽桃、素料、蘭花或百合（供果盤數、壽桃數量：待確認；蘭花仍盛開可不買）；輪值人員準備素料 5 盤（無極宮），先確認有無未拜素料',
+  '老母大典': '統一採購聯繫：供果、壽桃、素料、蘭花或百合（供果盤數、壽桃數量：待確認，蘭花仍盛開可不買）；輪值人員準備素料 5 盤（無極宮），先確認有無未拜素料',
   '冬至': '湯圓約 10 斤、砂糖適量（現成或自搓）；分裝 18 碗＋3 小鍋：無極宮 11 碗、祖師祠中間 5 碗＋兩旁先人各 1 小鍋、土地公 1 小鍋、灶君 1 碗、地基主 1 碗；先獻茶與湯圓再燒早香',
   '中元': '二樓德化宮牌樓走廊排桌（對象：好兄弟）；供品：水果、新臉盆、新毛巾、米、醬油、炒菜油、泡麵、米粉、餅乾、飲料等',
   '班程': '',
@@ -772,8 +850,9 @@ function festPrep_(x, lead) {
 }
 function festLead_(x) { return Math.max.apply(null, [0].concat.apply([0], x.types.map(festLeads_))); }
 function festOut_(x) {
-  var lead = festLead_(x), pre = FEST_PREP_AT['大型班程'];
-  return { date: x.date, lunar: x.lunar, name: x.name, types: x.types, rite: x.rite, lead: lead,
+  var pre = FEST_PREP_AT['大型班程'], rm = festRemind_(x);
+  var lead = rm.length ? Math.round((new Date(x.date + 'T12:00:00+08:00') - new Date(rm[0].date + 'T12:00:00+08:00')) / 86400000) : 0;
+  return { date: x.date, lunar: x.lunar, name: x.name, types: x.types, rite: x.rite, lead: lead, remind: rm.map(function (r) { return r.date; }),
            prep: x.types.indexOf('大型班程') >= 0 ? '前兩週：' + pre[14] + '\n前一天：' + pre[1] + (x.note ? '\n' + x.note : '') : festPrep_(x) };
 }
 // 今天起 days 天內的節日（App 顯示用）
@@ -783,22 +862,36 @@ function festSoon_(days) {
     .sort(function (a, b) { return a.date < b.date ? -1 : 1; })
     .map(festOut_);
 }
-// 每天 8 點：剛好到提醒天數的節日推播給組長、管理者
-function festCheck_() {
+// 每天 8 點（只有工作天會推）：今天是某個節日的提醒日 → 推播給組員、組長、管理者；準備事項一項一行
+function festCheck_(today) {
   if (!cfg_().nFest) return;
-  var all = festAll_(), msgs = [];
-  for (var i = 1; i <= 14; i++) {
-    var d = day_(i);
-    all.forEach(function (x) {
-      if (x.date !== d) return;
-      var hit = x.types.filter(function (t) { return festLeads_(t).indexOf(i) >= 0; });
-      if (!hit.length) return;
-      var prep = festPrep_({ date: x.date, types: hit, note: x.note }, i).split('；').filter(String);
-      msgs.push(d.slice(5).replace('-', '/') + '（' + '日一二三四五六'.charAt(dow_(d)) + (x.lunar ? '・' + x.lunar : '') + '）' + x.name + '，還有 ' + i + ' 天' + (prep.length ? '\n準備：' + prep.join('；') : ''));
-    });
-  }
+  today = today || day_(0);
+  if (!isWork_(today)) return;
+  var msgs = [], end = dayAfter_(today, 40);
+  festAll_().forEach(function (x) {
+    if (x.date <= today || x.date > end) return;
+    var hit = festRemind_(x).filter(function (r) { return r.date === today; })[0];
+    if (!hit) return;
+    var n = Math.round((new Date(x.date + 'T12:00:00+08:00') - new Date(today + 'T12:00:00+08:00')) / 86400000), wd = 0;
+    for (var d = dayAfter_(today, 1); d < x.date; d = dayAfter_(d, 1)) if (isWork_(d)) wd++;
+    var prep = festPrepFor_(x, hit.at);
+    msgs.push(x.date.slice(5).replace('-', '/') + '（' + '日一二三四五六'.charAt(dow_(x.date)) + (x.lunar ? '・' + x.lunar : '') + '）' + x.name
+      + '，還有 ' + n + ' 天' + (hit.at === 'w1' ? '（最後一個工作天，今天要準備好）' : hit.at === 'w3' ? '（含今天還有 ' + (wd + 1) + ' 個工作天）' : '（前兩週採購提醒）')
+      + (prep.length ? '\n準備：\n・' + prep.join('\n・') : ''));
+  });
   if (!msgs.length) return;
-  notifyTo_(true, '🏮 節日提醒' + (msgs.length > 1 ? '（' + msgs.length + ' 項）' : ''), msgs.join('\n').slice(0, 700), ['組長', '管理者']);
+  notifyTo_(true, '🏮 節日提醒' + (msgs.length > 1 ? '（' + msgs.length + ' 項）' : ''), msgs.join('\n\n').slice(0, 900), ['組員', '組長', '管理者']);
+  return msgs;
+}
+// 提醒要帶的準備事項（一項一筆）；大型班程：前 14 天、前 3 工作天＝採購清單，前 1 工作天＝前一天整理
+function festPrepFor_(x, at) {
+  var s;
+  if (x.types.indexOf('大型班程') >= 0) {
+    s = FEST_PREP_AT['大型班程'][at === 'w1' ? 1 : 14];
+    var other = festPrep_({ date: x.date, types: x.types.filter(function (t) { return t !== '大型班程'; }), note: x.note });
+    if (other) s += '；' + other;
+  } else s = festPrep_(x);
+  return String(s || '').split(/[；\n]/).map(function (t) { return t.trim(); }).filter(String);
 }
 
 // ===== 住廟輪值：「輪值」分頁一列一週（起日、迄日都是週日晚上交接），「區域」分頁放各區負責前賢與服務組 =====
@@ -890,6 +983,11 @@ function overview_(today, mode, me) {
 // v6.8 首頁：各角色「要處理的事」的數字（全部讀快取，不另外打開試算表）
 function todo_(me, today, extra) {
   var role = me.role, caps = cashCaps_(role), t = {}, c = cfg_();
+  if (role === HELPER_ROLE) {
+    try { var st0 = chkState_(today), it0 = chkItemsFor_(today).filter(function (x) { return x.type === 'check'; });
+      t.chk = { total: it0.length, done: it0.filter(function (x) { return (st0[chkKey_(x.sec, x.item)] || {}).v; }).length }; } catch (e) {}
+    return t;
+  }
   try {
     var rep = repairData_().filter(function (x) { return x.status === '待處理' || x.status === '處理中'; });
     t.repair = { open: rep.length, urgent: rep.filter(function (x) { return x.urgent; }).length };
@@ -946,7 +1044,7 @@ function checkPin_(p) { if (weakPin_(p)) throw new Error('這組 PIN 太好猜�
 function me_(b) {
   var who = auth_(b.u);
   if (b.op !== 'pin') throw new Error('未知的操作');
-  if (who.role === '前賢') throw new Error('前賢是共用帳號，請管理者更改 PIN');
+  if (who.role === '前賢' || who.role === HELPER_ROLE) throw new Error(who.role + '是共用帳號，請管理者更改 PIN');
   var p = String(b.pin || '').trim(), len = who.role === '管理者' ? 6 : 4;
   if (!new RegExp('^\\d{' + len + '}$').test(p)) throw new Error('PIN 要 ' + len + ' 位數字');
   checkPin_(p);
@@ -1110,7 +1208,7 @@ function cashCaps_(role) {
   return {
     spend: adm || role === '組長', advance: adm || role === '組長' || role === '組員', fund: adm || role === '財務',
     direct: adm || role === '財務', request: adm || role === '組長' || role === '組員',
-    approve: role === '執行長', check: adm || role === '財務', repay: adm || role === '組長', all: role !== '組員'
+    approve: role === '執行長', check: adm || role === '財務', repay: adm || role === '組長', all: role !== '組員' && role !== HELPER_ROLE
   };
 }
 function num_(v) { return Number(String(v).replace(/[^\d.-]/g, '')) || 0; }
@@ -1210,10 +1308,7 @@ function cash_(b) {
   var me = auth_(b.u), caps = cashCaps_(me.role), c = cfg_(), op = b.op;
   if (op === 'list') {
     var d = cashData_(), rows = d.rows.slice().reverse(), pr = preqData_().slice().reverse();
-    if (!caps.all) {
-      rows = rows.filter(function (e) { return e.by === me.name; });
-      pr = pr.filter(function (e) { return e.by === me.name; });
-    }
+    if (!caps.all) rows = rows.filter(function (e) { return e.by === me.name; });   // v7.0：請購（含核准結果）大家都看得到，帳本仍只看自己的
     rows.forEach(function (e) { delete e.row; }); pr.forEach(function (e) { delete e.row; });
     return { me: { name: me.name, role: me.role }, caps: caps, balance: caps.all ? d.balance : null, low: c.cashLow,
              bal: caps.all ? d.bal : null, pend: caps.all ? d.pend : null, quota: c.cashQuota, ents: ENTITIES, entCats: c.entCats,
@@ -1494,13 +1589,14 @@ function photoIds_() {
     var st = Math.max(2, last - 1000);
     if (last >= 2)
     sh.getRange(st, 7, last - st + 1, 3).getDisplayValues().forEach(function (r) {
-      r.forEach(function (u) { String(u).replace(/\/d\/([-\w]{20,})/g, function (_, id) { ids[id] = 1; return _; }); });
+      r.forEach(function (u) { String(u).replace(/\/d\/([-\w]{20,})/g, function (_, id) { ids[id] = '*'; return _; }); });   // v7.0：回報照片大家都能看
     });
     // 收據、報價：記下經手人，組員只能看自己的；報修照片大家都能看（'*'）
     function add(list, who) { list.forEach(function (u) { var m = String(u).match(/\/d\/([-\w]{20,})/); if (m) ids[m[1]] = who; }); }
     cashData_().rows.forEach(function (e) { add(e.photos, e.by || 1); });
-    preqData_().forEach(function (e) { add(e.quotes, e.by || 1); });
+    preqData_().forEach(function (e) { add(e.quotes, '*'); });   // v7.0：請購大家都看得到
     repairData_().forEach(function (e) { add(e.photos, '*'); });
+    try { visitRows_().forEach(function (e) { add(e.photos, '*'); }); } catch (e) {}
     return ids;
   });
 }
@@ -1683,4 +1779,57 @@ function setup() {
   ScriptApp.newTrigger('dailyCheck').timeBased().everyDays(1).atHour(CONFIG.GAP_CHECK_HOUR).inTimezone(CONFIG.TZ).create();
   updateStats();
   notify_('✅ 德化廟務通知測試', '收到這則就代表推播設定成功', 3);
+}
+
+// ===== v7.0 來訪登記：「來訪」分頁一筆一列 =====
+// 組員、組長、管理者、住廟輪值可以登記；所有角色都看得到（財務、執行長、前賢也可以）
+var VISIT_ROLES = ['組員', '組長', '管理者', HELPER_ROLE];
+function visitRows_() {
+  return cache_(CK.visit, function () {
+    var sh = sheet_('visit'), n = sh.getLastRow() - 1;
+    if (n < 1) return [];
+    var st = Math.max(2, sh.getLastRow() - 300);
+    return sh.getRange(st, 1, sh.getLastRow() - st + 1, 16).getDisplayValues().map(function (r, i) {
+      return { row: st + i, id: r[0], date: normDate_(r[1]), time: hhmm_(r[2]), name: r[3], org: r[4], count: Number(r[5]) || 1, reason: r[6],
+               host: r[7], meal: r[8] === '是', stay: r[9] === '是', out: hhmm_(r[10]), note: r[11], photos: phs_([r[12], r[13], r[14]]), by: r[15] };
+    }).filter(function (x) { return x.id; });
+  });
+}
+function visit_(b) {
+  var me = auth_(b.u), can = VISIT_ROLES.indexOf(me.role) >= 0, today = day_(0), c = cfg_();
+  if (b.op === 'list') {
+    var rows = visitRows_().slice(-150).reverse().map(function (x) { var y = {}; for (var k in x) if (k !== 'row') y[k] = x[k]; return y; });
+    return { today: today, canAdd: can, me: me.role === HELPER_ROLE ? '' : me.name, reasons: c.visitReasons, rows: rows };
+  }
+  if (!can) throw new Error(me.role + '帳號只能查看來訪紀錄');
+  var by = actor_(me, b);
+  var lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    var sh = sheet_('visit');
+    bust_(['visit', 'photos']);
+    if (b.op === 'add') {
+      var name = String(b.name || '').trim().slice(0, 40), org = String(b.org || '').trim().slice(0, 40);
+      if (!name && !org) throw new Error('請填來訪者姓名或單位');
+      var cnt = Math.round(Number(b.count) || 1);
+      if (cnt < 1 || cnt > 999) throw new Error('人數請填 1～999');
+      var reason = String(b.reason || '').trim();
+      if (c.visitReasons.indexOf(reason) < 0) throw new Error('請選擇事由');
+      var host = String(b.host || '').trim().slice(0, 30), note = String(b.note || '').trim().slice(0, 500);
+      var photos = Array.isArray(b.photos) ? b.photos : [], links = savePhotos_(photos, by.replace(/[（）]/g, ''), '來訪');
+      var now = new Date(), id = 'V' + fmt_(now, 'yyMMddHHmmss') + String(Math.floor(Math.random() * 900) + 100);
+      sh.appendRow([id, "'" + today, "'" + fmt_(now, 'HH:mm'), name, org, cnt, reason, host, b.meal ? '是' : '', b.stay ? '是' : '', '', note, links[0], links[1], links[2], by]);
+      bust_(['visit', 'photos']);
+      return { id: id, time: fmt_(now, 'HH:mm') };
+    }
+    if (b.op === 'out') {
+      var x = visitRows_().filter(function (v) { return v.id === b.id; })[0];
+      if (!x) throw new Error('找不到這筆來訪，請重新整理');
+      var t = fmt_(new Date(), 'HH:mm');
+      sh.getRange(x.row, 11).setValue("'" + t);
+      bust_(['visit']);
+      return { id: x.id, out: t };
+    }
+    throw new Error('未知的來訪操作');
+  } finally { lock.releaseLock(); }
 }
