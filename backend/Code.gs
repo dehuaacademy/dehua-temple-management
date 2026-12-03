@@ -23,7 +23,7 @@
  * 每天早上自動檢查未來 7 天，有哪天沒人排班就推播提醒（觸發器由 setup() 建立）。
  */
 
-var VERSION = '7.0.2';          // 每次更新遞增；更新器用 ?action=ping 確認新版已上線
+var VERSION = '7.1';          // 每次更新遞增；更新器用 ?action=ping 確認新版已上線
 
 var CONFIG = {
   TEMPLE_LAT: 23.783748,      // 發一靈隱德化宮
@@ -83,7 +83,7 @@ var SETTINGS = [
   ['推播：缺人檢查', '是',  '是／否（每天 8 點檢查未來 7 天；管理者和同仁都會收到）'],
   ['推播：ntfy',     '是',  '是／否（舊的 ntfy 通知；App 推播穩定後可以關掉）'],
   ['推播：零用金',   '是',  '是／否（請購、支出、撥款、低餘額通知）'],
-  ['推播：節日',     '是',  '是／否（每個節日前 3 個工作天、前 1 個工作天各提醒一次，大型班程另外前 14 天；工作天＝週一～五、不含「假日」分頁；推給組員、組長、管理者）'],
+  ['推播：節日',     '是',  '是／否（每個節日前 3 天、前 1 天各提醒一次（週末假日照推），大型班程另外前 14 天；前 3 天遇到連續 4 天以上的長假，長假前最後一個工作天多提醒一次（工作天＝週一～五、不含「假日」分頁）；推給組員、組長、管理者）'],
   ['來訪事由',       '參訪（需要接待）,參訪團體,洽公（機關／里長／公所）,廠商／送貨,維修／施工,親友探訪,媒體採訪,其他', '來訪登記的事由選項，用逗號分隔'],
   ['推播：輪值',     '是',  '是／否（換區前一天提醒組長和管理者下一區是誰）'],
   ['推播：報修',     '是',  '是／否（新報修通知組長和管理者；緊急的也通知執行長；完成時通知回報人）'],
@@ -767,8 +767,8 @@ function admin_(b) {
 // ===== 節日提醒：「節日」分頁一列一天（同一天多個節日用「、」併在一起）=====
 // 類型：初一十五、聖誕成道、老母大典、冬至、中元、班程（班程等臨時活動可以直接在分頁加一列）
 // 提前幾天推播（陣列＝推好幾次）；提示＝只顯示不推播
-// v7.0：改成「前 3 個工作天＋前 1 個工作天」各推一次；大型班程另外前 14 天（採購）。工作天＝週一～五、不是「假日」分頁裡的日子
-// 提醒日遇到週末或假日就往前找工作天，所以中間有連假時會自動提早
+// v7.1：每個節日前 3 天、前 1 天各推一次（日曆天，週末假日照推）；大型班程另外前 14 天（採購）
+// 例外：前 3 天落在長假（連續 4 天以上不上班）裡，長假前最後一個工作天多推一次。工作天＝週一～五、不是「假日」分頁裡的日子
 var FEST_LEAD = { '初一十五': [2], '聖誕成道': [3], '老母大典': [7], '冬至': [7], '中元': [7], '班程': [7], '大型班程': [14, 1], '打掃': [1], '提示': [] };
 function festLeads_(t) { return FEST_LEAD[t] || [3]; }
 var FEST_NO_PUSH = ['提示'];
@@ -803,14 +803,23 @@ function festRemind_(x) {
   if (!types.length) return [];
   var out = [], seen = {};
   function add(d, at) { if (!seen[d]) { seen[d] = 1; out.push({ date: d, at: at }); } }
-  if (types.indexOf('大型班程') >= 0) {
-    var d14 = dayAfter_(x.date, -14);
-    if (!isWork_(d14)) d14 = prevWork_(d14, 1);
-    add(d14, 'd14');
-  }
-  add(prevWork_(x.date, 3), 'w3');
-  add(prevWork_(x.date, 1), 'w1');
+  if (types.indexOf('大型班程') >= 0) add(dayAfter_(x.date, -14), 'd14');
+  var d3 = dayAfter_(x.date, -3);
+  // v7.1：前 3 天的提醒如果落在長假（連續 LONG_OFF 天以上不上班，例如春節、清明連假）裡，長假前最後一個工作天多提醒一次
+  var run = offRun_(d3);
+  if (run && run.len >= LONG_OFF) add(prevWork_(run.start, 1), 'pre');
+  add(d3, 'd3');
+  add(dayAfter_(x.date, -1), 'd1');
   return out.sort(function (a, b) { return a.date < b.date ? -1 : 1; });
+}
+var LONG_OFF = 4;   // 連續幾天不上班算「長假」（一般三天連假不算）
+// date 所在的連續非工作天區段 {start, len}；date 是工作天時回傳 null
+function offRun_(date) {
+  if (isWork_(date)) return null;
+  var s = date, e = date;
+  while (!isWork_(dayAfter_(s, -1))) s = dayAfter_(s, -1);
+  while (!isWork_(dayAfter_(e, 1))) e = dayAfter_(e, 1);
+  return { start: s, len: Math.round((new Date(e + 'T12:00:00+08:00') - new Date(s + 'T12:00:00+08:00')) / 86400000) + 1 };
 }
 // 大型班程（三天班等）依 v0.7「三天、大型班程支援」：前兩週採購、前一日整理
 var FEST_PREP_AT = { '大型班程': {
@@ -862,11 +871,10 @@ function festSoon_(days) {
     .sort(function (a, b) { return a.date < b.date ? -1 : 1; })
     .map(festOut_);
 }
-// 每天 8 點（只有工作天會推）：今天是某個節日的提醒日 → 推播給組員、組長、管理者；準備事項一項一行
+// 每天 8 點：今天是某個節日的提醒日 → 推播給組員、組長、管理者；準備事項一項一行
 function festCheck_(today) {
   if (!cfg_().nFest) return;
   today = today || day_(0);
-  if (!isWork_(today)) return;
   var msgs = [], end = dayAfter_(today, 40);
   festAll_().forEach(function (x) {
     if (x.date <= today || x.date > end) return;
@@ -876,7 +884,7 @@ function festCheck_(today) {
     for (var d = dayAfter_(today, 1); d < x.date; d = dayAfter_(d, 1)) if (isWork_(d)) wd++;
     var prep = festPrepFor_(x, hit.at);
     msgs.push(x.date.slice(5).replace('-', '/') + '（' + '日一二三四五六'.charAt(dow_(x.date)) + (x.lunar ? '・' + x.lunar : '') + '）' + x.name
-      + '，還有 ' + n + ' 天' + (hit.at === 'w1' ? '（最後一個工作天，今天要準備好）' : hit.at === 'w3' ? '（含今天還有 ' + (wd + 1) + ' 個工作天）' : '（前兩週採購提醒）')
+      + '，還有 ' + n + ' 天' + (hit.at === 'd1' ? '（明天就是了，今天要準備好）' : hit.at === 'pre' ? '（接下來是長假，提前提醒）' : hit.at === 'd14' ? '（前兩週採購提醒）' : '')
       + (prep.length ? '\n準備：\n・' + prep.join('\n・') : ''));
   });
   if (!msgs.length) return;
@@ -887,7 +895,7 @@ function festCheck_(today) {
 function festPrepFor_(x, at) {
   var s;
   if (x.types.indexOf('大型班程') >= 0) {
-    s = FEST_PREP_AT['大型班程'][at === 'w1' ? 1 : 14];
+    s = FEST_PREP_AT['大型班程'][at === 'd1' ? 1 : 14];
     var other = festPrep_({ date: x.date, types: x.types.filter(function (t) { return t !== '大型班程'; }), note: x.note });
     if (other) s += '；' + other;
   } else s = festPrep_(x);
