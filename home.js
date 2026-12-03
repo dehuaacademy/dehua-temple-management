@@ -63,6 +63,7 @@ function goVisit() { if (ROLE === 'admin' || ROLE === 'viewer') adTabGo('visit')
 var TODO = null;
 function homeStaff(r) {
   TODO = r.todo || TODO || {};
+  if (r.hq) HQ = r.hq;
   clockBtns();
   var t = TODO, h = '';
   if (ROLE === 'helper') { homeHelper(r); staffBadges(); return; }
@@ -95,7 +96,8 @@ function homeHelper(r) {
     + '<div class="big2">' + (HELPER ? esc(HELPER) + ' 您好' : '請先填名字') + '</div>'
     + (mine ? '<div class="hl"><span>✓ 今天 ' + esc(mine.time) + ' 已簽到（登記在廟）</span></div>'
             : '<button class="hb" onclick="helperSign(this)">簽到（登記今日在廟）</button>')
-    + '<button class="hb ghost" onclick="helperNeed(true);homeStaff(HELPER_ST)">不是 ' + (HELPER ? esc(HELPER) : '我') + '？換人</button></div>';
+    + '<button class="hb ghost" onclick="helperNeed(true);homeStaff(HELPER_ST)">不是 ' + (HELPER ? esc(HELPER) : '我') + '？換人</button>'
+    + (HQ.length ? '<button class="hb ghost" onclick="qrShow()">📱 給其他輪值前賢掃 QR Code</button>' : '') + '</div>';
   var st = r.stayToday || [];
   h += '<div class="card"><h3 class="ah">今日在廟人員（' + st.length + ' 位）</h3>' + (st.length ? st.map(function (x) {
     return '<div class="lrow"><span>' + esc(x.area) + '</span><span>' + esc(x.name) + (x.duty ? '・' + esc(x.duty) : '') + '</span><small>' + esc(x.time) + '</small></div>'; }).join('') : '<div class="empty">還沒有人登記</div>') + '</div>';
@@ -142,6 +144,7 @@ function moreList() {
   return l;
 }
 function adNavApply() {
+  if (AD && AD.hq) HQ = AD.hq;
   var show = navList();
   AD_TABS.forEach(function (x) {
     var b = $('at-' + x); if (!b) return;
@@ -205,10 +208,12 @@ function adHome() {
     h += '<div class="card hero"><div class="hh"><b class="gold">本週輪值</b></div>'
        + (d ? '<div class="big2">' + esc(d.area) + '</div>' + (d.lead ? '<div class="hl"><span>負責前賢：' + esc(d.lead) + '</span></div>' : '') + (d.svc ? '<div class="hl"><span>服務：' + esc(d.svc) + '</span></div>' : '')
             : '<div class="hl"><span>目前沒有輪值資料</span></div>')
-       + (n ? '<div class="hl dim"><span>' + (d && d.end === AD.today ? '今晚換：' : '下一區：') + esc(n.area) + '（' + md(n.start) + ' 晚上交接）</span></div>' : '') + '</div>'
+       + (n ? '<div class="hl dim"><span>' + (d && d.end === AD.today ? '今晚換：' : '下一區：') + esc(n.area) + '（' + md(n.start) + ' 晚上交接）</span></div>' : '')
+       + (HQ.length ? '<button class="hb ghost" onclick="qrShow()">📱 住廟輪值 QR Code</button>' : '') + '</div>'
        + '<div class="tiles t2">' + tile('cal', '行事曆', 'goCal()') + tile('mega', '公告', "adTabGo('news')")
        + tile('people', '各區聯絡', "homeSub='contacts';adRender()") + tile('tool', '我要報修', "adTabGo('repair')") + '</div>';
   }
+  if (TITLE === '執行長' || TITLE === '財務') h += qrBtn();
   return h + festCard(FEST, AD.today);
 }
 function contactsHtml(rg) {
@@ -275,3 +280,27 @@ function fsPick() {
 document.addEventListener('DOMContentLoaded', fsApply);
 window.addEventListener('pageshow', fsApply);
 document.addEventListener('visibilitychange', function () { if (!document.hidden) fsApply(); });
+
+// ===== v7.3 住廟輪值 QR Code：所有人都看得到（輪值卡片上的按鈕），彈出視窗給別人掃 =====
+var HQ = [];
+function qrReady(cb) {
+  if (typeof qrcode !== 'undefined') return true;
+  if (!document.getElementById('qrLib')) { var sc = document.createElement('script'); sc.id = 'qrLib'; sc.src = 'qr.js?v=1'; document.head.appendChild(sc); }
+  $('qrLib').addEventListener('load', cb);
+  return false;
+}
+function qrSvg(u) {
+  var url = location.origin + location.pathname + '#login=' + encodeURIComponent(btoa(unescape(encodeURIComponent(u.name + '|' + u.pin))));
+  var q = qrcode(0, 'M'); q.addData(url); q.make();
+  return '<div class="qr">' + q.createSvgTag({ cellSize: 6, margin: 4, scalable: true }) + '</div>';
+}
+function qrBtn() { return HQ.length ? '<button class="sb qrb" onclick="qrShow()">📱 住廟輪值 QR Code</button>' : ''; }
+function qrShow() {
+  if (!HQ.length) { toast('還沒有住廟輪值帳號'); return; }
+  if (!qrReady(qrShow)) { toast('載入中…'); return; }
+  var box = $('qrBox');
+  if (!box) { box = document.createElement('div'); box.id = 'qrBox'; box.onclick = function (e) { if (e.target === box) box.remove(); }; document.body.appendChild(box); }
+  box.innerHTML = '<div class="card">' + HQ.map(function (u) { return '<h3 class="ah">' + esc(u.name) + ' QR Code</h3>' + qrSvg(u); }).join('')
+    + '<small>請輪值前賢用手機相機掃描，直接登入（不用裝 App、不用 PIN），第一次會問名字</small>'
+    + '<button class="big out" onclick="$(\'qrBox\').remove()">關閉</button></div>';
+}

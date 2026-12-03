@@ -160,6 +160,7 @@ function applyStatus(r) {
     $('sOut').textContent = r.clock['簽退'] || '—';
     FEST = r.fest || [];
     DUTY = r.duty || null;
+    if (r.hq && typeof HQ !== 'undefined') HQ = r.hq;
     $('dutyStaff').innerHTML = dutyCard(DUTY, r.today);
     $('festStaff').innerHTML = festCard(FEST, r.today);
     homeStaff(r);
@@ -224,7 +225,7 @@ function dutyCard(d, today) {
   if (c) h += '<div class="drow"><b>' + esc(c.area) + '</b><span>' + md(c.start) + ' 晚上～' + md(c.end) + ' 晚上</span></div>' + who(c);
   else h += '<div class="empty">目前沒有輪值資料</div>';
   if (n) h += '<div class="dnext">' + (c && c.end === today ? '<span class="tonight">今晚換：' + esc(n.area) + '</span>' : '下一區：<b>' + esc(n.area) + '</b>（' + md(n.start) + ' 晚上交接）') + who(n) + '</div>';
-  return h + '</div>';
+  return h + (typeof qrBtn === 'function' ? qrBtn() : '') + '</div>';
 }
 
 // ===== 行事曆：今天起一年（節日、班程、打掃、輪值）=====

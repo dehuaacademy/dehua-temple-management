@@ -330,16 +330,10 @@ function adAnnounce(btn) {
 function qrCards() {
   var hs = (AD.users || []).filter(function (u) { return u.role === '住廟輪值' && u.enabled && u.pin; });
   if (!hs.length) return '<div class="card"><h3 class="ah">住廟輪值 QR Code</h3><div class="empty">還沒有「住廟輪值」帳號。到「人員」新增一位，角色選「住廟輪值」</div></div>';
-  if (typeof qrcode === 'undefined') {
-    if (!document.getElementById('qrLib')) { var sc = document.createElement('script'); sc.id = 'qrLib'; sc.src = 'qr.js?v=1'; sc.onload = function () { if (adTab === 'settings') adRender(); }; document.head.appendChild(sc); }
-    return '<div class="card"><h3 class="ah">住廟輪值 QR Code</h3><div class="empty">載入中…</div></div>';
-  }
+  if (!qrReady(function () { if (adTab === 'settings') adRender(); })) return '<div class="card"><h3 class="ah">住廟輪值 QR Code</h3><div class="empty">載入中…</div></div>';
   return hs.map(function (u) {
-    var url = location.origin + location.pathname + '#login=' + encodeURIComponent(btoa(unescape(encodeURIComponent(u.name + '|' + u.pin))));
-    var q = qrcode(0, 'M'); q.addData(url); q.make();
-    return '<div class="card qrc"><h3 class="ah">' + esc(u.name) + ' QR Code</h3>'
-      + '<div class="qr">' + q.createSvgTag({ cellSize: 6, margin: 4, scalable: true }) + '</div>'
-      + '<small>掃了直接登入「' + esc(u.name) + '」，不用輸入 PIN；第一次使用會問名字。不用安裝 App，用手機瀏覽器就能用。<br>可以印出來放在廟裡（交接處）。QR Code 外流時按下面「換一組」，舊的就全部失效</small>'
+    return '<div class="card qrc"><h3 class="ah">' + esc(u.name) + ' QR Code</h3>' + qrSvg(u)
+      + '<small>掃了直接登入「' + esc(u.name) + '」，不用輸入 PIN；第一次使用會問名字。不用安裝 App，用手機瀏覽器就能用。<br>可以印出來放在廟裡（交接處）。QR Code 外流時按下面「換一組」，舊的就全部失效（印出來的要重印）</small>'
       + '<button class="sb" onclick="adNewPin(\'' + esc(u.name) + '\',this)">換一組（舊 QR Code 失效）</button></div>';
   }).join('');
 }

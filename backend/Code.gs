@@ -23,7 +23,7 @@
  * 每天早上自動檢查未來 7 天，有哪天沒人排班就推播提醒（觸發器由 setup() 建立）。
  */
 
-var VERSION = '7.2';          // 每次更新遞增；更新器用 ?action=ping 確認新版已上線
+var VERSION = '7.3';          // 每次更新遞增；更新器用 ?action=ping 確認新版已上線
 
 var CONFIG = {
   TEMPLE_LAT: 23.783748,      // 發一靈隱德化宮
@@ -105,6 +105,8 @@ var ROLES = ['組員', '組長', '前賢', '執行長', '財務', '管理者', '
 var HELPER_ROLE = '住廟輪值';
 var SECRETARY = '秘書';
 function isMainAdmin_(u) { return !!u && u.role === '管理者' && !u.title; }
+// v7.3：住廟輪值 QR Code 所有人都看得到（使用者決定）；只有管理者、秘書能「換一組」
+function helperQR_() { return users_().filter(function (u) { return u.role === HELPER_ROLE && u.enabled && u.pin; }).map(function (u) { return { name: u.name, pin: u.pin }; }); }
 function actor_(me, b) {
   if (me.role !== HELPER_ROLE) return me.name;
   var w = String((b && b.who) || '').replace(/[|｜()（）\n]/g, '').trim().slice(0, 20);
@@ -259,6 +261,7 @@ function status_(code) {
   res.areas = cfg_().areas;
   res.duty = dutyInfo_(today);
   res.todo = todo_(who, today);
+  res.hq = helperQR_();
   res.news = news_(CONFIG.NEWS_MAX);
   res.fest = festSoon_(cfg_().days);
   res.schedule = shifts_(today, day_(cfg_().days - 1)).map(function (s) {
@@ -990,7 +993,7 @@ function overview_(today, mode, me) {
     schedule: shifts_(today, day_(c.days - 1)).map(function (s) { return { date: s.date, name: s.name, start: s.start, end: s.end, note: s.note }; }),
     reports: reports, stays: stays, settings: full ? settings : {},
     news: news_(CONFIG.NEWS_MAX), devices: viewer ? {} : deviceCount_(), role: mode, fest: festSoon_(c.days), duty: dutyInfo_(today),
-    todo: me ? todo_(me, today, { clock: clock, reports: reports }) : null
+    todo: me ? todo_(me, today, { clock: clock, reports: reports }) : null, hq: helperQR_()
   };
 }
 
