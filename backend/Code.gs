@@ -23,7 +23,7 @@
  * 每天早上自動檢查未來 7 天，有哪天沒人排班就推播提醒（觸發器由 setup() 建立）。
  */
 
-var VERSION = '7.3';          // 每次更新遞增；更新器用 ?action=ping 確認新版已上線
+var VERSION = '7.4';          // 每次更新遞增；更新器用 ?action=ping 確認新版已上線
 
 var CONFIG = {
   TEMPLE_LAT: 23.783748,      // 發一靈隱德化宮
@@ -36,7 +36,7 @@ var CONFIG = {
   GAP_CHECK_DAYS: 7,          // 每天檢查未來幾天有沒有人排班
   GAP_CHECK_HOUR: 8,          // 每天幾點檢查（台北時間）
   PHOTO_ROOT: '德化 廟務回報照片',
-  REPORT_KINDS: ['日報', '異常回報', '其他'],
+  REPORT_KINDS: ['回報', '日報', '異常回報', '其他'],   // v7.4 起前台只送「回報」；舊類型留著相容舊版前台
   // 推播通知（ntfy）：頻道名稱等同密碼，存在「設定」分頁的「ntfy頻道」列，不寫在程式碼裡
   NOTIFY_REPORT_KINDS: ['異常回報'],  // 哪些回報類型要推播
   AREAS: ['北一區', '北二區', '桃竹苗', '中區', '南區'],   // 住廟回報的區域選項
@@ -78,7 +78,7 @@ var SETTINGS = [
   ['定位範圍(公尺)', '500', '簽到退時離德化宮多遠以內算「範圍內」'],
   ['可排班天數',     '60',  '今天起幾天內可以登記'],
   ['推播：簽到簽退', '是',  '是／否'],
-  ['推播：異常回報', '是',  '是／否'],
+  ['推播：異常回報', '是',  '是／否（v7.4 起：每則回報都推播給所有開通知的人，送出的人自己不收）'],
   ['推播：排班異動', '是',  '是／否'],
   ['推播：缺人檢查', '是',  '是／否（每天 8 點檢查未來 7 天；管理者和同仁都會收到）'],
   ['推播：ntfy',     '是',  '是／否（舊的 ntfy 通知；App 推播穩定後可以關掉）'],
@@ -114,8 +114,8 @@ function actor_(me, b) {
   return me.name + '（' + w + '）';
 }
 var VIEW_ROLES = ['前賢', '執行長', '財務'];     // 唯讀看出勤（排班、回報、公告）
-var PUSH_DESC = { '組員': '公告、缺人提醒和報修結果', '組長': '簽到退、異常回報、缺人提醒、節日、報修、財務和公告', '前賢': '公告和異常回報',
-                  '執行長': '公告、請購核准和緊急報修', '財務': '公告和財務', '管理者': '簽到退、異常回報、缺人提醒、節日、報修和財務' };
+var PUSH_DESC = { '組員': '回報、公告、節日、缺人提醒和報修結果', '組長': '回報、簽到退、缺人提醒、節日、報修、財務和公告', '前賢': '回報和公告',
+                  '執行長': '回報、公告、請購核准和緊急報修', '財務': '回報、公告和財務', '管理者': '回報、簽到退、缺人提醒、節日、報修和財務' };
 
 // ===== 快取：讀試算表很慢（每次 0.2–0.5 秒），常用資料放在 Script Cache 最多 10 分鐘 =====
 // App 裡任何寫入都會立刻清掉相關快取；直接改試算表會由 onEdit 清掉全部快取
@@ -382,9 +382,13 @@ function report_(b) {
   sheet_('report').appendRow(["'" + fmt_(now, 'yyyy-MM-dd'), "'" + fmt_(now, 'HH:mm:ss'), "'" + b.date, name, b.kind,
                               text, links[0], links[1], links[2], now]);
 
-  if (cfg_().nReport && CONFIG.NOTIFY_REPORT_KINDS.indexOf(b.kind) >= 0) {
-    notify_('🔴 ' + name + ' ' + b.kind,
-            (text ? text.slice(0, 200) : '（無文字）') + (photos.length ? '\n附照片 ' + photos.length + ' 張' : ''), 4, ['管理者', '組長', '前賢']);
+  // v7.4：每則回報都推播給所有人（組員、組長、前賢、執行長、財務、管理者、秘書；送出的人自己不推）
+  if (cfg_().nReport) {
+    try {
+      var list = devices_(['組員', '組長', '管理者'].concat(VIEW_ROLES)).filter(function (d) { return d.name !== name; }), seen = {};
+      list = list.filter(function (d) { if (seen[d.token]) return false; return (seen[d.token] = true); });
+      fcm_(list, (b.kind === '異常回報' ? '🔴 ' : '📝 ') + name + ' 回報', (text ? text.slice(0, 200) : '（無文字）') + (photos.length ? '\n附照片 ' + photos.length + ' 張' : ''), 'report');
+    } catch (e) {}
   }
   return { time: fmt_(now, 'HH:mm'), photos: photos.length };
 }

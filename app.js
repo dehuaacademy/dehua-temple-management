@@ -456,8 +456,16 @@ function send() {
   if (isBusy()) return;
   var text = $('rText').value.trim();
   if (!text && !photos.length) { msg('mReport', '請填寫內容或附上照片', 'err'); return; }
+  // v7.4：看起來是東西壞了 → 問要不要改用報修（不強制）
+  if (/壞|故障|漏水|滲水|漏電|跳電|不亮|不能用|不會動|沒反應|破|裂|堵|塞住|卡住|維修/.test(text)
+      && window.confirm('看起來是東西壞了，要改用「報修」嗎？\n報修可以追蹤處理進度。\n\n按「確定」改用報修（內容和照片會帶過去）；按「取消」照樣送出回報')) {
+    repKeepVals = { more: '', text: text, urgent: false }; repPh = photos.slice();
+    $('rText').value = ''; photos = []; renderPhotos();
+    if (ROLE === 'leader') goLead('repair'); else seg('repair');
+    return;
+  }
   lock(true); msg('mReport', photos.length ? '上傳中，照片較多時需要幾秒…' : '送出中…');
-  apiPost({ action: 'report', u: CODE, kind: $('rKind').value, date: $('rDate').value, text: text, photos: photos })
+  apiPost({ action: 'report', u: CODE, kind: '回報', date: $('rDate').value, text: text, photos: photos })
     .then(function (r) {
       lock(false); $('rText').value = ''; photos = []; renderPhotos();
       msg('mReport', '已送出 ' + r.time + (r.photos ? '（照片 ' + r.photos + ' 張）' : ''), 'ok');
