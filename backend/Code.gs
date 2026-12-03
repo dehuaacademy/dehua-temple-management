@@ -23,7 +23,7 @@
  * 每天早上自動檢查未來 7 天，有哪天沒人排班就推播提醒（觸發器由 setup() 建立）。
  */
 
-var VERSION = '7.4';          // 每次更新遞增；更新器用 ?action=ping 確認新版已上線
+var VERSION = '7.5';          // 每次更新遞增；更新器用 ?action=ping 確認新版已上線
 
 var CONFIG = {
   TEMPLE_LAT: 23.783748,      // 發一靈隱德化宮
@@ -247,9 +247,8 @@ function status_(code) {
   if (VIEW_ROLES.indexOf(who.role) >= 0) return { name: who.name, role: 'viewer', title: who.role, today: today };
   var name = who.name;
   var res = { name: name, leader: who.role === '組長', helper: who.role === HELPER_ROLE, today: today, clock: { 簽到: null, 簽退: null }, schedule: [] };
-  if (res.helper) {   // 今天已登記在廟的人（簽到按鈕判斷用）
-    try { res.stayToday = stayToday_(today); } catch (e) { res.stayToday = []; }
-  }
+  // v7.5：今天已登記的在廟人員，所有人首頁都顯示（住廟輪值也用來判斷簽到過沒有）
+  try { res.stayToday = stayToday_(today); } catch (e) { res.stayToday = []; }
 
   clockToday_().forEach(function (c) {
     if (c.name !== name) return;
@@ -601,7 +600,7 @@ function stay_(b) {
     who = actor_(au, b);
     var me1 = String(b.who || '').trim().slice(0, 30), d0 = dutyOn_(day_(0));
     b.rows = [{ area: (b.rows && b.rows[0] && b.rows[0].area) || (d0 && d0.area) || cfg_().areas[0], name: me1, duty: '輪值' }];
-    if (stayToday_(day_(0)).some(function (x) { return x.name === me1 && /^住廟輪值/.test(x.by); })) throw new Error(me1 + ' 今天已經簽到過了');
+    if (stayToday_(day_(0)).some(function (x) { return x.name === me1; })) throw new Error(me1 + ' 今天已經登記在廟了');
   } else who = user_(b.u);
   var rows = (Array.isArray(b.rows) ? b.rows : []).map(function (r) {
     return { area: String(r && r.area || '').trim(), name: String(r && r.name || '').trim(), duty: String(r && r.duty || '').trim() };
@@ -613,13 +612,22 @@ function stay_(b) {
     if (r.name.length > 30) throw new Error('姓名太長：' + r.name.slice(0, 10) + '…');
     if (r.duty && STAY_DUTIES.indexOf(r.duty) < 0) throw new Error('要務選項錯誤，請重新整理');
   });
-  var now = new Date(), d = "'" + fmt_(now, 'yyyy-MM-dd'), t = "'" + fmt_(now, 'HH:mm:ss');
-  var sh = sheet_('stay');
-  bust_(['stays']);
-  sh.getRange(sh.getLastRow() + 1, 1, rows.length, 7).setValues(rows.map(function (r) {
-    return [d, t, who, r.area, r.name, now, r.duty];
-  }));
-  return { time: fmt_(now, 'HH:mm'), count: rows.length };
+  // v7.5：同一天同一個姓名只登記一次（今天已經有的、這次重複填的都略過）
+  var lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    var had = {}, skipped = [];
+    stayToday_(day_(0)).forEach(function (x) { had[x.name] = 1; });
+    rows = rows.filter(function (r) { if (had[r.name]) { skipped.push(r.name); return false; } had[r.name] = 1; return true; });
+    if (!rows.length) throw new Error((skipped.join('、') || '這些人') + ' 今天已經登記過了');
+    var now = new Date(), d = "'" + fmt_(now, 'yyyy-MM-dd'), t = "'" + fmt_(now, 'HH:mm:ss');
+    var sh = sheet_('stay');
+    bust_(['stays']);
+    sh.getRange(sh.getLastRow() + 1, 1, rows.length, 7).setValues(rows.map(function (r) {
+      return [d, t, who, r.area, r.name, now, r.duty];
+    }));
+    return { time: fmt_(now, 'HH:mm'), count: rows.length, skipped: skipped };
+  } finally { lock.releaseLock(); }
 }
 
 // ===== 管理者介面 =====
@@ -995,7 +1003,7 @@ function overview_(today, mode, me) {
   return {
     today: today, days: c.days, users: viewer ? [] : users, clock: viewer ? [] : clock,
     schedule: shifts_(today, day_(c.days - 1)).map(function (s) { return { date: s.date, name: s.name, start: s.start, end: s.end, note: s.note }; }),
-    reports: reports, stays: stays, settings: full ? settings : {},
+    reports: reports, stays: stays, stayToday: (function () { try { return stayToday_(today); } catch (e) { return []; } })(), settings: full ? settings : {},
     news: news_(CONFIG.NEWS_MAX), devices: viewer ? {} : deviceCount_(), role: mode, fest: festSoon_(c.days), duty: dutyInfo_(today),
     todo: me ? todo_(me, today, { clock: clock, reports: reports }) : null, hq: helperQR_()
   };

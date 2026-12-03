@@ -66,6 +66,7 @@ function homeStaff(r) {
   if (r.hq) HQ = r.hq;
   clockBtns();
   var t = TODO, h = '';
+  stayTodayForm(r.stayToday);
   if (ROLE === 'helper') { homeHelper(r); staffBadges(); return; }
   if (ROLE === 'leader') {
     var rows = '', rp = t.repair || {}, c = t.cash || {};
@@ -79,6 +80,7 @@ function homeStaff(r) {
        + (t.cash.preq ? todoRow('請購等核准', t.cash.preq, "goReport('cash')") : '') + '</div>';
   }
   $('homeTodo').innerHTML = h;
+  $('homeStay').innerHTML = stayCard(r.stayToday);
   var g = ROLE === 'leader'
     ? tile('report', '事務回報', "goReport('work')") + tile('stay', '在廟人員', "goReport('stay')") + tile('visit', '來訪登記', 'goVisit()')
       + tile('cal', '排班', "goLead('sched')") + tile('tool', '報修', "goLead('repair')", (t.repair || {}).open) + tile('cash', '零用金', "goLead('cash')")
@@ -102,6 +104,7 @@ function homeHelper(r) {
   h += '<div class="card"><h3 class="ah">今日在廟人員（' + st.length + ' 位）</h3>' + (st.length ? st.map(function (x) {
     return '<div class="lrow"><span>' + esc(x.area) + '</span><span>' + esc(x.name) + (x.duty ? '・' + esc(x.duty) : '') + '</span><small>' + esc(x.time) + '</small></div>'; }).join('') : '<div class="empty">還沒有人登記</div>') + '</div>';
   $('homeTodo').innerHTML = h;
+  $('homeStay').innerHTML = '';
   $('homeTiles').innerHTML = '<div class="tiles t2">' + tile('check', '今日檢核', "tab('check')") + tile('visit', '來訪登記', 'goVisit()')
     + tile('cal', '行事曆', 'goCal()') + tile('bell', '公告', "tab('news')") + '</div>';
 }
@@ -214,7 +217,7 @@ function adHome() {
        + tile('people', '各區聯絡', "homeSub='contacts';adRender()") + tile('tool', '我要報修', "adTabGo('repair')") + '</div>';
   }
   if (TITLE === '執行長' || TITLE === '財務') h += qrBtn();
-  return h + festCard(FEST, AD.today);
+  return h + stayCard(AD.stayToday) + festCard(FEST, AD.today);
 }
 function contactsHtml(rg) {
   var ks = Object.keys(rg);
@@ -303,4 +306,17 @@ function qrShow() {
   box.innerHTML = '<div class="card">' + HQ.map(function (u) { return '<h3 class="ah">' + esc(u.name) + ' QR Code</h3>' + qrSvg(u); }).join('')
     + '<small>請輪值前賢用手機相機掃描，直接登入（不用裝 App、不用 PIN），第一次會問名字</small>'
     + '<button class="big out" onclick="$(\'qrBox\').remove()">關閉</button></div>';
+}
+
+// ===== v7.5 今日在廟人員：每個角色首頁一張卡片；在廟人員填寫頁上方列出已登記的人 =====
+function stayCard(list) {
+  list = list || [];
+  return '<div class="card"><h3 class="ah">今日在廟人員（' + list.length + ' 位）</h3>' + (list.length ? list.map(function (x) {
+    return '<div class="lrow"><span>' + esc(x.area) + '</span><span>' + esc(x.name) + (x.duty ? '・' + esc(x.duty) : '') + '</span><small>' + esc(x.time) + '</small></div>'; }).join('')
+    : '<div class="empty">今天還沒有人登記</div>') + '</div>';
+}
+function stayTodayForm(list) {
+  if (!$('stayToday')) return;
+  list = list || [];
+  $('stayToday').innerHTML = list.length ? '<div class="sttd"><b>今天已登記（' + list.length + ' 位，不用再填）</b>' + list.map(function (x) { return esc(x.name); }).join('、') + '</div>' : '';
 }

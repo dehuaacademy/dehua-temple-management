@@ -144,6 +144,7 @@
   #pinBox .card{width:100%;max-width:400px}
   #qrBox{position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:9;display:flex;align-items:center;justify-content:center;padding:20px;overflow:auto}#qrBox .card{width:100%;max-width:380px}
   .qrb{margin-top:10px}
+  .sttd{background:#f4f6fa;border-radius:10px;padding:8px 12px;margin:6px 0 10px;font-size:14px}.sttd b{display:block;font-size:13px;opacity:.7;margin-bottom:2px}
   .chk{display:flex;align-items:center;gap:8px;font-weight:400;margin-bottom:14px}.chk input{width:auto;margin:0}
   .clink{background:#f5f5f5;border-radius:8px;padding:8px 10px;margin-bottom:12px;font-size:14px}.clink a{color:#c62828;margin-left:6px}
   .rkhint{display:block;font-size:12px;opacity:.6;margin:-10px 0 14px}
@@ -260,6 +261,7 @@
       <div id="homeTodo"></div>
       <div id="chkSum"></div>
       <div id="homeTiles"></div>
+      <div id="homeStay"></div>
       <div id="dutyStaff"></div>
       <div id="festStaff"></div>
     </section>
@@ -275,6 +277,7 @@
       <div id="rLog" style="display:none"><div id="rLogBody"></div></div>
       <div class="card" id="rStay" style="display:none">
         <label>今日在廟人員<span class="sub" id="stayDate"></span></label>
+        <div id="stayToday"></div>
         <div id="stayRows"></div>
         <button class="big send" id="btnStay" onclick="sendStay()">送出今日在廟人員</button>
         <div class="msg" id="mStay"></div>
@@ -351,12 +354,12 @@
 <div id="lightbox" class="hide" onclick="closePhoto()"><img id="lbImg" alt=""><div id="lbMsg"></div></div>
 <footer><img alt="德化" src="logo-mark.png"></footer>
 
-<script src="app.js?v=26"></script>
+<script src="app.js?v=27"></script>
 <script src="admin.js?v=19"></script>
 <script src="check.js?v=5"></script>
 <script src="cash.js?v=7"></script>
 <script src="repair.js?v=3"></script>
-<script src="home.js?v=4"></script>
+<script src="home.js?v=5"></script>
 <script src="visit.js?v=1"></script>
 <script src="push.js?v=6"></script>
 </body>

@@ -447,7 +447,11 @@ function sendStay() {
   if (bad.length) { msg('mStay', '有列只填了區域或姓名，請補齊或清空', 'err'); return; }
   lock(true); msg('mStay', '送出中…');
   apiPost({ action: 'stay', u: CODE, rows: rows })
-    .then(function (r) { lock(false); buildStay(false); msg('mStay', '已送出 ' + r.time + '（' + r.count + ' 位）', 'ok'); })
+    .then(function (r) {
+      lock(false); buildStay(false);
+      msg('mStay', '已送出 ' + r.time + '（' + r.count + ' 位）' + (r.skipped && r.skipped.length ? '；' + r.skipped.join('、') + ' 今天已經登記過，沒有重複登記' : ''), 'ok');
+      load();
+    })
     .catch(function (e) { lock(false); msg('mStay', (e.message === 'Failed to fetch' ? '網路異常' : e.message) + '，內容還在，請再送一次', 'err'); });
 }
 
