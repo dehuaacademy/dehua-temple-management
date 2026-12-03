@@ -23,7 +23,7 @@
  * 每天早上自動檢查未來 7 天，有哪天沒人排班就推播提醒（觸發器由 setup() 建立）。
  */
 
-var VERSION = '7.1';          // 每次更新遞增；更新器用 ?action=ping 確認新版已上線
+var VERSION = '7.2';          // 每次更新遞增；更新器用 ?action=ping 確認新版已上線
 
 var CONFIG = {
   TEMPLE_LAT: 23.783748,      // 發一靈隱德化宮
@@ -103,6 +103,8 @@ var ROLES = ['組員', '組長', '前賢', '執行長', '財務', '管理者', '
 // v7.0「住廟輪值」：當週輪值前賢共用的帳號（掃 QR Code 登入、不用打 PIN）。能：簽到（＝登記今日在廟）、勾檢核、登記來訪、看班表／行事曆／公告
 // 每支手機第一次使用時填自己的名字，紀錄寫「住廟輪值（名字）」
 var HELPER_ROLE = '住廟輪值';
+var SECRETARY = '秘書';
+function isMainAdmin_(u) { return !!u && u.role === '管理者' && !u.title; }
 function actor_(me, b) {
   if (me.role !== HELPER_ROLE) return me.name;
   var w = String((b && b.who) || '').replace(/[|｜()（）\n]/g, '').trim().slice(0, 20);
@@ -239,7 +241,7 @@ function handle_(fn) {
 function status_(code) {
   var who = auth_(code);
   var today = fmt_(new Date(), 'yyyy-MM-dd');
-  if (who.role === '管理者') return { name: who.name, role: 'admin', today: today };
+  if (who.role === '管理者') return { name: who.name, role: 'admin', title: who.title || '', today: today };
   if (VIEW_ROLES.indexOf(who.role) >= 0) return { name: who.name, role: 'viewer', title: who.role, today: today };
   var name = who.name;
   var res = { name: name, leader: who.role === '組長', helper: who.role === HELPER_ROLE, today: today, clock: { 簽到: null, 簽退: null }, schedule: [] };
@@ -634,7 +636,7 @@ function admin_(b) {
       if (/[|｜]/.test(name)) throw new Error('姓名不能有「|」');
       if (users_().some(function (u) { return u.name === name; })) throw new Error('已經有「' + name + '」了');
       var pin = newPin_(b.pin);
-      var nrole = [HELPER_ROLE].concat(VIEW_ROLES).indexOf(b.role) >= 0 ? b.role : '組員';
+      var nrole = [HELPER_ROLE, SECRETARY].concat(VIEW_ROLES).indexOf(b.role) >= 0 ? b.role : '組員';
       bust_(['users', 'dev']);
       sheet_('users').appendRow(["'" + pin, name, '是', nrole]);
       log_(me.name, '新增人員', name + (nrole !== '組員' ? '（' + nrole + '）' : ''));
@@ -648,10 +650,12 @@ function admin_(b) {
     }
 
     if ((op === 'setPin' || op === 'setEnabled' || op === 'device' || op === 'setRole') && !target) throw new Error('請選擇人員');
+    if (target && isMainAdmin_(target) && !isMainAdmin_(me) && ['setPin', 'setEnabled', 'device', 'setRole'].indexOf(op) >= 0) throw new Error('秘書不能修改管理者帳號');
 
     if (op === 'setRole') {
-      if (target.role === '管理者') throw new Error('管理者帳號不能改角色');
-      var role = ['組長', HELPER_ROLE].concat(VIEW_ROLES).indexOf(b.role) >= 0 ? b.role : '組員';
+      if (isMainAdmin_(target)) throw new Error('管理者帳號不能改角色');
+      if (target.name === me.name) throw new Error('不能改自己的角色');
+      var role = ['組長', HELPER_ROLE, SECRETARY].concat(VIEW_ROLES).indexOf(b.role) >= 0 ? b.role : '組員';
       bust_(['users', 'dev']);
       sheet_('users').getRange(target.row, 4).setValue(role);
       log_(me.name, '角色改為' + role, target.name);
@@ -668,24 +672,26 @@ function admin_(b) {
     }
 
     if (op === 'setPin') {
-      if (target.role === '管理者' && !b.pin) throw new Error('管理者 PIN 請自行指定 6 位數');
-      if (target.role === '管理者' && b.pin && !/^\d{6}$/.test(b.pin)) throw new Error('管理者 PIN 要 6 位數');
-      var p = target.role === '管理者' ? String(b.pin || '') : newPin_(b.pin);
-      if (target.role === '管理者') checkPin_(p);
+      var main = isMainAdmin_(target);
+      if (main && !b.pin) throw new Error('管理者 PIN 請自行指定 6 位數');
+      if (main && b.pin && !/^\d{6}$/.test(b.pin)) throw new Error('管理者 PIN 要 6 位數');
+      var p = main ? String(b.pin || '') : newPin_(b.pin);
+      if (main) checkPin_(p);
       bust_(['users']);
       sheet_('users').getRange(target.row, 1).setValue("'" + p);
       log_(me.name, '更換 PIN', target.name);
       return { name: target.name, pin: p };
     }
     if (op === 'setEnabled') {
-      if (target.role === '管理者') throw new Error('管理者帳號請到試算表修改');
+      if (isMainAdmin_(target)) throw new Error('管理者帳號請到試算表修改');
+      if (target.name === me.name) throw new Error('不能停用自己');
       bust_(['users', 'dev']);
       sheet_('users').getRange(target.row, 3).setValue(b.enabled ? '是' : '否');
       log_(me.name, b.enabled ? '啟用' : '停用', target.name);
       return { name: target.name, enabled: !!b.enabled };
     }
     if (op === 'device') {
-      if (!target || target.role === '管理者' || !target.enabled) throw new Error('只能設定已啟用的人員');
+      if (!target || isMainAdmin_(target) || !target.enabled) throw new Error('只能設定已啟用的人員');
       log_(me.name, '設定手機登入', target.name);
       return { name: target.name, pin: target.pin };
     }
@@ -720,7 +726,7 @@ function admin_(b) {
       if (!t) throw new Error('請輸入時間');
       if (b.type !== '簽到' && b.type !== '簽退') throw new Error('類型錯誤');
       bust_(['clock']);
-      sheet_('clock').appendRow(["'" + d, "'" + t + ':00', target.name, b.type, me.role === '管理者' ? '管理者補登' : '組長補登', '', '', '', '', new Date()]);
+      sheet_('clock').appendRow(["'" + d, "'" + t + ':00', target.name, b.type, me.role === '管理者' ? (me.title || '管理者') + '補登' : '組長補登', '', '', '', '', new Date()]);
       log_(me.name, '補登' + b.type, target.name + ' ' + d + ' ' + t);
       return { ok2: true };
     }
@@ -955,7 +961,7 @@ function cal_(b) {
 
 function overview_(today, mode, me) {
   var c = cfg_(), full = mode === 'admin', viewer = mode === 'viewer';
-  var users = users_().map(function (u) { return { name: u.name, pin: full && u.role !== '管理者' ? u.pin : '', enabled: u.enabled, role: u.role }; });
+  var users = users_().map(function (u) { return { name: u.name, pin: full && !isMainAdmin_(u) ? u.pin : '', enabled: u.enabled, role: u.title || u.role }; });
 
   var clock = clockToday_();
   function tail(key, cols, k) {
@@ -1053,7 +1059,7 @@ function me_(b) {
   var who = auth_(b.u);
   if (b.op !== 'pin') throw new Error('未知的操作');
   if (who.role === '前賢' || who.role === HELPER_ROLE) throw new Error(who.role + '是共用帳號，請管理者更改 PIN');
-  var p = String(b.pin || '').trim(), len = who.role === '管理者' ? 6 : 4;
+  var p = String(b.pin || '').trim(), len = isMainAdmin_(who) ? 6 : 4;
   if (!new RegExp('^\\d{' + len + '}$').test(p)) throw new Error('PIN 要 ' + len + ' 位數字');
   checkPin_(p);
   if (p === who.pin) throw new Error('和原本的 PIN 一樣');
@@ -1678,7 +1684,10 @@ function readUsers_() {
   var sh = sheet_('users'), n = sh.getLastRow() - 1;
   if (n < 1) return [];
   return sh.getRange(2, 1, n, 4).getDisplayValues().map(function (r, i) {
-    return { row: i + 2, pin: String(r[0]).trim(), name: String(r[1]).trim(), enabled: r[2] !== '否', role: ROLES.indexOf(r[3]) >= 0 ? r[3] : '組員' };
+    var raw = String(r[3]).trim();
+    // v7.2「秘書」：權限跟管理者相同（程式裡當成管理者），只是不能動「管理者」本人的帳號；title 用來顯示
+    if (raw === SECRETARY) return { row: i + 2, pin: String(r[0]).trim(), name: String(r[1]).trim(), enabled: r[2] !== '否', role: '管理者', title: SECRETARY };
+    return { row: i + 2, pin: String(r[0]).trim(), name: String(r[1]).trim(), enabled: r[2] !== '否', role: ROLES.indexOf(raw) >= 0 ? raw : '組員' };
   }).filter(function (u) { return u.name; });
 }
 // 登入身分：「姓名|PIN」（v6.0 起）。同一個姓名連續錯 5 次鎖 15 分鐘

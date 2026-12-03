@@ -63,7 +63,7 @@ function helperNeed(force) {
 // ===== 自己改 PIN（前賢是共用帳號，不開放）=====
 var myPinLen = 4;
 function myPinOpen() {
-  myPinLen = ROLE === 'admin' ? 6 : 4;
+  myPinLen = ROLE === 'admin' && !TITLE ? 6 : 4;
   ['mpA', 'mpB'].forEach(function (i) { $(i).value = ''; $(i).maxLength = myPinLen; $(i).placeholder = (i === 'mpA' ? '新的 ' : '再輸入一次 ') + myPinLen + ' 位數 PIN'; });
   msg('mPin', ''); $('pinBox').classList.remove('hide'); $('mpA').focus();
 }

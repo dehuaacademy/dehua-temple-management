@@ -25,7 +25,7 @@ function adminStart(r) {
   TITLE = r.title || ''; homeSub = '';
   HOST = { body: 'adBody', msg: 'adMsg' }; adTab = ROLE !== 'viewer' ? 'today' : 'home';
   $('adPinBtn').classList.toggle('hide', r.title === '前賢');
-  $('adWho').innerHTML = esc(r.name) + (ROLE === 'viewer' ? '<span class="role">' + esc(r.title || '唯讀') + '</span>' : '');
+  $('adWho').innerHTML = esc(r.name) + (ROLE === 'viewer' || r.title ? '<span class="role">' + esc(r.title || '唯讀') + '</span>' : '');
   navSet('at-log', ROLE === 'viewer' ? '回報' : '紀錄');
   navSet('at-sched', ROLE === 'viewer' ? '班表' : '排班');
   adNavApply();
@@ -157,14 +157,14 @@ function adPeople() {
        + (u.enabled ? '<button class="sb pri" onclick="adDevice(' + q + ')">設定這支手機</button>' : '')
        + '<button class="sb" onclick="adNewPin(' + q + ',this)">換 PIN</button>'
        + '<button class="sb" onclick="adToggle(' + q + ',' + !u.enabled + ')">' + (u.enabled ? '停用' : '啟用') + '</button>'
-       + (u.enabled ? '<select class="rsel" onchange="adRole(' + q + ',this.value)">' + ['組員', '組長', '前賢', '執行長', '財務', '住廟輪值'].map(function (r) {
+       + (u.enabled ? '<select class="rsel" onchange="adRole(' + q + ',this.value)">' + ['組員', '組長', '前賢', '執行長', '財務', '住廟輪值', '秘書'].map(function (r) {
              return '<option' + (r === u.role ? ' selected' : '') + '>' + r + '</option>'; }).join('') + '</select>' : '')
        + '</div></div>';
   });
   h += '</div><div class="card"><h3 class="ah">新增人員</h3>'
      + '<input id="nuName" placeholder="姓名" maxlength="20">'
      + '<input id="nuPin" placeholder="PIN（4 位數，空白自動產生）" inputmode="numeric" maxlength="4">'
-     + '<select id="nuRole"><option value="組員">組員</option><option value="前賢">前賢（唯讀，可多人共用）</option><option value="執行長">執行長（核准大額零用金）</option><option value="財務">財務（撥款、核對零用金）</option><option value="住廟輪值">住廟輪值（共用，掃 QR Code 登入）</option></select>'
+     + '<select id="nuRole"><option value="組員">組員</option><option value="前賢">前賢（唯讀，可多人共用）</option><option value="執行長">執行長（核准大額零用金）</option><option value="財務">財務（撥款、核對零用金）</option><option value="住廟輪值">住廟輪值（共用，掃 QR Code 登入）</option><option value="秘書">秘書（權限跟管理者相同）</option></select>'
      + '<button class="big send" onclick="adAddUser()">新增</button></div>';
   return h;
 }
@@ -182,7 +182,7 @@ function adNewPin(name, btn) {
   adDo('setPin', { name: name, pin: want.trim() }, function (r) { return r.name + ' 的新 PIN：' + r.pin + '（舊的已失效，登入時輸入姓名和這組 PIN）'; });
 }
 function adRole(name, role) {
-  adDo('setRole', { name: name, role: role }, name + ' 已改為' + role + (role === '組長' ? '（下次打開 App 會多一個「管理」分頁）' : role === '前賢' ? '（只能看回報、排班、公告、零用金）' : role === '執行長' ? '（唯讀出勤＋核准大額零用金）' : role === '財務' ? '（唯讀出勤＋撥款、核對零用金）' : role === '住廟輪值' ? '（共用帳號：簽到登記在廟、勾檢核、登記來訪；QR Code 在「設定」）' : ''));
+  adDo('setRole', { name: name, role: role }, name + ' 已改為' + role + (role === '組長' ? '（下次打開 App 會多一個「管理」分頁）' : role === '前賢' ? '（只能看回報、排班、公告、零用金）' : role === '執行長' ? '（唯讀出勤＋核准大額零用金）' : role === '財務' ? '（唯讀出勤＋撥款、核對零用金）' : role === '住廟輪值' ? '（共用帳號：簽到登記在廟、勾檢核、登記來訪；QR Code 在「設定」）' : role === '秘書' ? '（權限跟管理者相同，下次打開 App 就是管理畫面）' : ''));
 }
 function adToggle(name, en) { adDo('setEnabled', { name: name, enabled: en }, name + (en ? ' 已啟用' : ' 已停用')); }
 function adDevice(name) {
