@@ -77,7 +77,8 @@ function chkSend(sec, item, v) {
   var who = CODE;
   return apiPost({ action: 'check', op: 'set', u: CODE, sec: sec, item: item, v: v }).then(function (r) {
     if (CODE !== who || !CHK) return;
-    CHK.state[r.key] = r.v ? { v: r.v, by: r.by, at: r.at } : {};
+    if (r.state) CHK.state = r.state; else CHK.state[r.key] = r.v ? { v: r.v, by: r.by, at: r.at } : {};
+    if (r.already) toast('這項已經由 ' + (r.by || '別人') + (r.at ? ' 在 ' + r.at : '') + ' 勾過了');
     chkRender();
   });
 }

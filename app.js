@@ -1,8 +1,8 @@
 // ===== 設定：部署 Apps Script 後，把 /exec 網址貼在這裡 =====
 var API = 'https://script.google.com/macros/s/AKfycby8HebCpG-vkz4_Gg6Lb0mfeAdu_dNPyLTGxxbLVMhLtMZyiysfUqaTbkVVng9t_OkW/exec';
-var MAX_PHOTOS = 3, PHOTO_MAX_SIDE = 1600, PHOTO_QUALITY = 0.7;
+var MAX_PHOTOS = 5, PHOTO_MAX_SIDE = 1600, PHOTO_QUALITY = 0.7;
 var WEEK = ['日', '一', '二', '三', '四', '五', '六'];
-var AREAS = ['北一區', '北二區', '桃竹苗', '中區', '南區'], STAY_ROWS = 10, STAY_DUTIES = ['天廚', '志工', '輪值', '其他'];
+var AREAS = ['北一區', '北二區', '桃竹苗', '中區', '南區'], STAY_ROWS = 10, STAY_DUTIES = ['常駐', '輪值', '其他'];
 
 // ===== 身分：共用連結，第一次輸入個人 PIN 後記在這支手機上 =====
 function store(k, v) {
@@ -329,7 +329,7 @@ function renderPhotos() {
   var html = photos.map(function (p, i) {
     return '<div class="ph"><img src="' + p + '"><button onclick="removePhoto(' + i + ')">×</button></div>';
   }).join('');
-  if (photos.length < MAX_PHOTOS) html += '<div class="add" onclick="$(\'pick\').click()">＋<br>加照片</div>';
+  if (photos.length < MAX_PHOTOS) html += phAdd('pick');
   $('photos').innerHTML = html;
 }
 function removePhoto(i) { photos.splice(i, 1); renderPhotos(); }
@@ -350,8 +350,15 @@ function compress(file) {
   });
 }
 
+// v6.9：Android 選檔加了 multiple 就不會出現相機，所以另外放一個「拍照」（capture，一次一張）
+var CAM_FOR = '';
+function phAdd(pickId) {
+  return '<div class="add" onclick="camGo(\'' + pickId + '\')">📷<br>拍照</div><div class="add" onclick="$(\'' + pickId + '\').click()">🖼️<br>選照片</div>';
+}
+function camGo(pickId) { CAM_FOR = pickId; $('camPick').click(); }
+function pickIs(e, id) { return e.target.id === id || (e.target.id === 'camPick' && CAM_FOR === id); }
 document.addEventListener('change', function (e) {
-  if (e.target.id !== 'pick') return;
+  if (!pickIs(e, 'pick')) return;
   var files = Array.prototype.slice.call(e.target.files, 0, MAX_PHOTOS - photos.length);
   e.target.value = '';
   msg('mReport', '處理照片中…');
@@ -378,7 +385,7 @@ function buildStay(keep) {
   for (var i = 0; i < STAY_ROWS; i++) {
     html += '<div class="srow"><span class="n">' + (i + 1) + '</span><select id="sa' + i + '">' + opts + '</select>'
          + '<input id="sn' + i + '" placeholder="姓名" maxlength="30">'
-         + '<select id="sd' + i + '" class="sduty"><option value="">事務</option>' + STAY_DUTIES.map(function (d) { return '<option>' + d + '</option>'; }).join('') + '</select></div>';
+         + '<select id="sd' + i + '" class="sduty"><option value="">要務</option>' + STAY_DUTIES.map(function (d) { return '<option>' + d + '</option>'; }).join('') + '</select></div>';
   }
   $('stayRows').innerHTML = html;
   old.forEach(function (r, i) { if (i < STAY_ROWS) { $('sa' + i).value = r.area; $('sn' + i).value = r.name; $('sd' + i).value = r.duty || ''; } });

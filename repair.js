@@ -33,7 +33,7 @@ var REP_TAG = { '待處理': 'bad', '處理中': 'mid', '已完成': 'ok', '取�
 // 地點：大項 → 小區域 →（補充，例如哪一台冷氣）
 function locHtml() {
   var locs = (REP && REP.locs) || [], g = locs.filter(function (x) { return x.area === repArea; })[0];
-  var h = '<label>地點</label><div class="srow2"><select id="rpArea" onchange="repArea=this.value;repSpot=\'\';repKeep();repRender()"><option value="">大項</option>'
+  var h = '<label>地點</label><div class="srow2"><select id="rpArea" onchange="repArea=this.value;repSpot=\'\';repKeep();repRender()"><option value="">區域</option>'
     + locs.map(function (x) { return '<option' + (x.area === repArea ? ' selected' : '') + '>' + esc(x.area) + '</option>'; }).join('')
     + '<option' + (repArea === '其他' ? ' selected' : '') + '>其他</option></select>';
   if (g && g.spots.length) h += '<select id="rpSpot" onchange="repSpot=this.value"><option value="">小區域</option>'
@@ -47,7 +47,7 @@ function repHtml() {
   var h = '<div class="card"><h3 class="ah">報修</h3>' + locHtml()
     + '<textarea id="rpText" maxlength="500" style="min-height:90px" placeholder="狀況：怎麼了"></textarea>'
     + '<label class="chk"><input type="checkbox" id="rpUrgent"> 緊急（會影響安全或明天的活動）</label>'
-    + '<label>照片（最多 3 張，可不附）</label><div class="photos" id="rpPhotos"></div>'
+    + '<label>照片（最多 5 張，可不附）</label><div class="photos" id="rpPhotos"></div>'
     + '<input type="file" id="rpPick" accept="image/*" multiple class="hide">'
     + '<button class="big send" onclick="repAdd()">送出報修</button>'
     + '<small>設備、建物壞了用報修；人或安全狀況請用「回報 → 事務回報 → 異常回報」</small></div>';
@@ -97,7 +97,7 @@ function repOp(op, id) {
 }
 function repAdd() {
   var x = { op: 'add', area: repArea, spot: $('rpSpot') ? $('rpSpot').value : '', more: $('rpMore').value.trim(), text: $('rpText').value.trim(), urgent: $('rpUrgent').checked, photos: repPh };
-  if (!x.area) { toast('⚠️ 請選地點大項'); return; }
+  if (!x.area) { toast('⚠️ 請選地點的區域'); return; }
   if (x.area === '其他' && !x.more) { toast('⚠️ 請寫地點'); $('rpMore').focus(); return; }
   if ($('rpSpot') && !x.spot && !x.more) { toast('⚠️ 請選小區域，或在補充位置寫清楚'); return; }
   if (!x.text) { toast('⚠️ 請填狀況'); return; }
@@ -117,11 +117,11 @@ function repToPreq(id) {
 function renderRepPh() {
   if (!$('rpPhotos')) return;
   var html = repPh.map(function (p, i) { return '<div class="ph"><img src="' + p + '"><button onclick="repPh.splice(' + i + ',1);renderRepPh()">×</button></div>'; }).join('');
-  if (repPh.length < MAX_PHOTOS) html += '<div class="add" onclick="$(\'rpPick\').click()">＋<br>加照片</div>';
+  if (repPh.length < MAX_PHOTOS) html += phAdd('rpPick');
   $('rpPhotos').innerHTML = html;
 }
 document.addEventListener('change', function (e) {
-  if (e.target.id !== 'rpPick') return;
+  if (!pickIs(e, 'rpPick')) return;
   var files = Array.prototype.slice.call(e.target.files, 0, MAX_PHOTOS - repPh.length);
   e.target.value = '';
   toast('處理照片中…');

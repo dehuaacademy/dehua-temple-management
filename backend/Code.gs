@@ -23,14 +23,14 @@
  * 每天早上自動檢查未來 7 天，有哪天沒人排班就推播提醒（觸發器由 setup() 建立）。
  */
 
-var VERSION = '6.8';          // 每次更新遞增；更新器用 ?action=ping 確認新版已上線
+var VERSION = '6.9';          // 每次更新遞增；更新器用 ?action=ping 確認新版已上線
 
 var CONFIG = {
   TEMPLE_LAT: 23.783748,      // 發一靈隱德化宮
   TEMPLE_LNG: 120.6999639,
   RADIUS_M: 500,              // 允許範圍（公尺）
   TZ: 'Asia/Taipei',
-  MAX_PHOTOS: 3,
+  MAX_PHOTOS: 5,               // v6.9：3 → 5。表單還是 3 個照片欄，第 3 欄放第 3～5 張（換行分隔），讀的時候用 phs_() 拆開
   MAX_PHOTO_CHARS: 4000000,   // 單張 base64 上限（約 3MB），前台已先壓縮到約 300KB
   SCHEDULE_DAYS: 60,          // 可登記、可查看：今天起幾天
   GAP_CHECK_DAYS: 7,          // 每天檢查未來幾天有沒有人排班
@@ -347,13 +347,14 @@ function report_(b) {
   var links = ['', '', ''];
   if (photos.length) {
     var folder = monthFolder_(now);
-    var stamp = fmt_(now, 'yyyyMMdd_HHmmss');
+    var stamp = fmt_(now, 'yyyyMMdd_HHmmss'), all = [];
     photos.forEach(function (p, i) {
       var data = String(p).replace(/^data:image\/\w+;base64,/, '');
       if (data.length > CONFIG.MAX_PHOTO_CHARS) throw new Error('第 ' + (i + 1) + ' 張照片太大');
       var blob = Utilities.newBlob(Utilities.base64Decode(data), 'image/jpeg', stamp + '_' + name + '_' + (i + 1) + '.jpg');
-      links[i] = folder.createFile(blob).getUrl();
+      all.push(folder.createFile(blob).getUrl());
     });
+    links = phPack_(all);
   }
   bust_(['reports', 'photos']);
   sheet_('report').appendRow(["'" + fmt_(now, 'yyyy-MM-dd'), "'" + fmt_(now, 'HH:mm:ss'), "'" + b.date, name, b.kind,
@@ -372,7 +373,7 @@ function report_(b) {
 // 「檢核紀錄」分頁：每打勾／取消／填寫一次寫一列，同一項以最後一列為準
 // 晚上 21:00 由觸發器檢查，還有沒完成的就通知組長和管理者
 var CHK_SEED = [
-  ['交接', '人員簽到', '', ''], ['交接', '鑰匙', '', ''], ['交接', '遙控器（2 把）', '', ''],
+  ['交接', '人員簽到', '', ''],   // v6.9 拿掉鑰匙、遙控器
   ['交接', '異常事項', '', '文字'], ['交接', '隔日提醒', '', '文字'], ['交接', '用餐人數', '', '文字'],
   ['早晨', '煮飯分工', '', ''], ['早晨', '打掃分工', '', ''], ['早晨', '庭院打掃', '', ''],
   ['晚間', '收洗敬杯', '', ''], ['晚間', '平爐', '', ''], ['晚間', '擦佛桌', '', ''], ['晚間', '關窗門', '', ''],
@@ -449,11 +450,20 @@ function check_(b) {
     if (!can) throw new Error('只有組員、組長可以勾檢核');
     var sec = String(b.sec || ''), item = String(b.item || ''), def = chkItemsFor_(today).filter(function (x) { return x.sec === sec && x.item === item; })[0];
     if (!def) throw new Error('找不到這個檢核項目，請重新整理');
-    var v = def.type === 'text' ? String(b.v || '').trim().slice(0, 300) : (b.v ? '✓' : '');
-    var now = new Date();
-    sheet_('chkLog').appendRow(["'" + today, sec, item, v, me.name, "'" + fmt_(now, 'HH:mm:ss')]);
-    bust_(['chk']);
-    return { key: chkKey_(sec, item), v: v, by: me.name, at: fmt_(now, 'HH:mm') };
+    var v = def.type === 'text' ? String(b.v || '').trim().slice(0, 300) : (b.v ? '✓' : ''), key = chkKey_(sec, item);
+    // v6.9：好幾支手機同時勾（共用帳號也一樣）——已經有人勾過就不再寫一筆，回傳誰勾的；每次都回傳最新的整份狀態
+    var lock = LockService.getScriptLock();
+    lock.waitLock(10000);
+    try {
+      bust_(['chk']);
+      var cur = chkState_(today)[key] || {};
+      if (def.type !== 'text' && v && cur.v) return { key: key, v: cur.v, by: cur.by, at: cur.at, already: true, state: chkState_(today) };
+      if (def.type !== 'text' && !v && !cur.v) return { key: key, v: '', state: chkState_(today) };
+      var now = new Date();
+      sheet_('chkLog').appendRow(["'" + today, sec, item, v, me.name, "'" + fmt_(now, 'HH:mm:ss')]);
+      bust_(['chk']);
+      return { key: key, v: v, by: me.name, at: fmt_(now, 'HH:mm'), state: chkState_(today) };
+    } finally { lock.releaseLock(); }
   }
   throw new Error('未知的檢核操作');
 }
@@ -548,18 +558,18 @@ function onOpen() {
 }
 
 // ===== 住廟回報：一次送出多位（區域＋姓名），日期即送出當天 =====
-var STAY_DUTIES = ['天廚', '志工', '輪值', '其他'];   // 住廟回報的事務選項
+var STAY_DUTIES = ['常駐', '輪值', '其他'];   // 在廟人員的「要務」選項（v6.9：事務→要務、志工→常駐、拿掉天廚；舊資料照舊顯示）
 function stay_(b) {
   var who = user_(b.u);
   var rows = (Array.isArray(b.rows) ? b.rows : []).map(function (r) {
     return { area: String(r && r.area || '').trim(), name: String(r && r.name || '').trim(), duty: String(r && r.duty || '').trim() };
   }).filter(function (r) { return r.name; });
-  if (!rows.length) throw new Error('請至少填一位住廟者');
+  if (!rows.length) throw new Error('請至少填一位在廟人員');
   if (rows.length > CONFIG.STAY_MAX_ROWS) throw new Error('一次最多 ' + CONFIG.STAY_MAX_ROWS + ' 位');
   rows.forEach(function (r, i) {
     if (cfg_().areas.indexOf(r.area) < 0) throw new Error('第 ' + (i + 1) + ' 位「' + r.name + '」請選擇區域');
     if (r.name.length > 30) throw new Error('姓名太長：' + r.name.slice(0, 10) + '…');
-    if (r.duty && STAY_DUTIES.indexOf(r.duty) < 0) throw new Error('事務選項錯誤');
+    if (r.duty && STAY_DUTIES.indexOf(r.duty) < 0) throw new Error('要務選項錯誤，請重新整理');
   });
   var now = new Date(), d = "'" + fmt_(now, 'yyyy-MM-dd'), t = "'" + fmt_(now, 'HH:mm:ss');
   var sh = sheet_('stay');
@@ -855,7 +865,7 @@ function overview_(today, mode, me) {
   }
   var reports = cache_(CK.reports, function () {
     return tail('report', 9, 30).map(function (r) {
-      return { date: normDate_(r[0]), time: hhmm_(r[1]), forDate: normDate_(r[2]), name: r[3], kind: r[4], text: r[5], photos: [r[6], r[7], r[8]].filter(String) };
+      return { date: normDate_(r[0]), time: hhmm_(r[1]), forDate: normDate_(r[2]), name: r[3], kind: r[4], text: r[5], photos: phs_([r[6], r[7], r[8]]) };
     });
   });
   var stays = cache_(CK.stays, function () {
@@ -1109,7 +1119,7 @@ function cashRows_() {
   if (n < 1) return [];
   return sh.getRange(2, 1, n, CASH_COLS).getDisplayValues().map(function (r, i) {
     return { row: i + 2, id: r[0], created: r[1], date: normDate_(r[2]), type: r[3], amount: num_(r[4]),
-             cat: r[5], note: r[6], by: r[7], photos: [r[8], r[9], r[10]].filter(String), status: r[11],
+             cat: r[5], note: r[6], by: r[7], photos: phs_([r[8], r[9], r[10]]), status: r[11],
              apprAmt: r[12], apprBy: r[13], apprAt: r[14], checkBy: r[15], checkAt: r[16], repaidAt: r[17], remark: r[18], pr: r[19], ent: r[20] || entOfCat_(r[5]) };
   }).filter(function (x) { return x.id; });
 }
@@ -1119,7 +1129,7 @@ function preqRows_() {
   if (n < 1) return [];
   return sh.getRange(2, 1, n, PREQ_COLS).getDisplayValues().map(function (r, i) {
     return { row: i + 2, id: r[0], created: r[1], by: r[2], item: r[3], note: r[4], est: num_(r[5]), cat: r[6],
-             quotes: [r[7], r[8], r[9]].filter(String), reason: r[10], repair: r[11], status: r[12],
+             quotes: phs_([r[7], r[8], r[9]]), reason: r[10], repair: r[11], status: r[12],
              apprBy: r[13], apprAt: r[14], remark: r[15], cash: r[16], ent: r[17] || entOfCat_(r[6]) };
   }).filter(function (x) { return x.id; });
 }
@@ -1158,16 +1168,23 @@ function ensureHeader_(key) {
   return sh;
 }
 function savePhotos_(photos, name, label) {
-  var links = ['', '', ''];
-  if (!photos.length) return links;
+  if (!photos.length) return ['', '', ''];
   if (photos.length > CONFIG.MAX_PHOTOS) throw new Error('照片最多 ' + CONFIG.MAX_PHOTOS + ' 張');
-  var now = new Date(), folder = monthFolder_(now), stamp = fmt_(now, 'yyyyMMdd_HHmmss');
+  var now = new Date(), folder = monthFolder_(now), stamp = fmt_(now, 'yyyyMMdd_HHmmss'), all = [];
   photos.forEach(function (p, i) {
     var data = String(p).replace(/^data:image\/\w+;base64,/, '');
     if (data.length > CONFIG.MAX_PHOTO_CHARS) throw new Error('第 ' + (i + 1) + ' 張照片太大');
-    links[i] = folder.createFile(Utilities.newBlob(Utilities.base64Decode(data), 'image/jpeg', stamp + '_' + label + '_' + name + '_' + (i + 1) + '.jpg')).getUrl();
+    all.push(folder.createFile(Utilities.newBlob(Utilities.base64Decode(data), 'image/jpeg', stamp + '_' + label + '_' + name + '_' + (i + 1) + '.jpg')).getUrl());
   });
-  return links;
+  return phPack_(all);
+}
+// 照片連結放進 3 個欄位：第 1、2 張各一欄，第 3～5 張放第 3 欄（換行分隔）
+function phPack_(all) { return [all[0] || '', all[1] || '', all.slice(2).join('\n')]; }
+// 讀照片欄位：拆開換行、去掉空白
+function phs_(cells) {
+  var out = [];
+  cells.forEach(function (c) { String(c || '').split(/\s*\n\s*/).forEach(function (u) { if (u) out.push(u); }); });
+  return out;
 }
 // 推播給指定角色和指定的人（只走 FCM）。flag＝設定裡的推播開關
 function notifyTo_(flag, title, body, roles, names) {
@@ -1391,7 +1408,7 @@ function repairRows_() {
   if (n < 1) return [];
   return sh.getRange(2, 1, n, REPAIR_COLS).getDisplayValues().map(function (r, i) {
     return { row: i + 2, id: r[0], created: r[1], by: r[2], loc: r[3], text: r[4], urgent: r[5] === '緊急',
-             photos: [r[6], r[7], r[8]].filter(String), status: r[9], handler: r[10], updated: r[11], result: r[12], pr: r[13] };
+             photos: phs_([r[6], r[7], r[8]]), status: r[9], handler: r[10], updated: r[11], result: r[12], pr: r[13] };
   }).filter(function (x) { return x.id; });
 }
 // 報修地點：「報修地點」分頁（大項｜小區域），管理者可以直接在試算表增刪；分頁是空的時候寫入預設清單
@@ -1477,7 +1494,7 @@ function photoIds_() {
     var st = Math.max(2, last - 1000);
     if (last >= 2)
     sh.getRange(st, 7, last - st + 1, 3).getDisplayValues().forEach(function (r) {
-      r.forEach(function (u) { var m = String(u).match(/\/d\/([-\w]{20,})/); if (m) ids[m[1]] = 1; });
+      r.forEach(function (u) { String(u).replace(/\/d\/([-\w]{20,})/g, function (_, id) { ids[id] = 1; return _; }); });
     });
     // 收據、報價：記下經手人，組員只能看自己的；報修照片大家都能看（'*'）
     function add(list, who) { list.forEach(function (u) { var m = String(u).match(/\/d\/([-\w]{20,})/); if (m) ids[m[1]] = who; }); }

@@ -119,7 +119,7 @@ function preqHtml() {
        + '<div class="srow2"><select id="pqCat" onchange="entAuto(\'pqCat\',\'pqEnt\')">' + catOpts() + '</select><select id="pqEnt">' + entOpts('', '主體') + '</select></div>'
        + '<input id="pqEst" type="number" inputmode="numeric" placeholder="預估金額（元）">'
        + '<input id="pqNote" maxlength="300" placeholder="用途、說明（可空白）">'
-       + '<label>報價照片（至少 2 家，最多 3 張）</label><div class="photos" id="pqPhotos"></div>'
+       + '<label>報價照片（至少 2 家，最多 5 張）</label><div class="photos" id="pqPhotos"></div>'
        + '<input type="file" id="pqPick" accept="image/*" multiple class="hide">'
        + '<input id="pqReason" maxlength="200" placeholder="只有 1 家或沒有報價時，請寫原因（例如原廠維修）">'
        + '<button class="big send" onclick="preqAdd()">送出請購（執行長核准）</button>'
@@ -174,7 +174,7 @@ function bookHtml() {
        + '<input id="cxDate" type="date" value="' + C.today + '" max="' + C.today + '">'
        + '<input id="cxAmt" type="number" inputmode="numeric" min="1" placeholder="實際金額（元）" oninput="cashHint()">'
        + '<input id="cxNote" maxlength="200" placeholder="說明：買了什麼、在哪裡買" value="' + (sel ? esc(sel.item) : '') + '">'
-       + '<label>' + (cashType === '直付' ? '發票、匯款單照片' : '收據照片') + '（最多 3 張）</label><div class="photos" id="cxPhotos"></div>'
+       + '<label>' + (cashType === '直付' ? '發票、匯款單照片' : '收據照片') + '（最多 5 張）</label><div class="photos" id="cxPhotos"></div>'
        + '<input type="file" id="cxPick" accept="image/*" multiple class="hide">'
        + '<div id="cxHint" class="chint"></div>'
        + '<button class="big send" id="cxBtn" onclick="cashAdd()">送出</button>'
@@ -335,13 +335,13 @@ function renderCashPh() {
     if (!$(box)) return;
     var arr = phArr(box);
     var html = arr.map(function (p, i) { return '<div class="ph"><img src="' + p + '"><button onclick="cashPhDel(\'' + box + '\',' + i + ')">×</button></div>'; }).join('');
-    if (arr.length < MAX_PHOTOS) html += '<div class="add" onclick="$(\'' + PH_BOX[box][0] + '\').click()">＋<br>' + PH_BOX[box][1] + '</div>';
+    if (arr.length < MAX_PHOTOS) html += phAdd(PH_BOX[box][0]);
     $(box).innerHTML = html;
   });
 }
 function cashPhDel(box, i) { phArr(box).splice(i, 1); renderCashPh(); }
 document.addEventListener('change', function (e) {
-  var box = e.target.id === 'cxPick' ? 'cxPhotos' : e.target.id === 'pqPick' ? 'pqPhotos' : '';
+  var box = pickIs(e, 'cxPick') ? 'cxPhotos' : pickIs(e, 'pqPick') ? 'pqPhotos' : '';
   if (!box) return;
   var arr = phArr(box), files = Array.prototype.slice.call(e.target.files, 0, MAX_PHOTOS - arr.length);
   e.target.value = '';

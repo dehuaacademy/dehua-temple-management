@@ -256,13 +256,13 @@
     </section>
 
     <section id="report" class="hide">
-      <div class="seg"><button id="seg-work" class="on" onclick="seg('work')">事務回報</button><button id="seg-stay" onclick="seg('stay')">住廟回報</button><button id="seg-repair" onclick="seg('repair')">報修</button><button id="seg-cash" onclick="seg('cash')">財務</button></div>
+      <div class="seg"><button id="seg-work" class="on" onclick="seg('work')">事務回報</button><button id="seg-stay" onclick="seg('stay')">在廟人員</button><button id="seg-repair" onclick="seg('repair')">報修</button><button id="seg-cash" onclick="seg('cash')">財務</button></div>
       <div id="rRepair" style="display:none"><div id="rRepairBody"></div></div>
       <div id="rCash" style="display:none"><div id="rCashBody"></div></div>
       <div class="card" id="rStay" style="display:none">
-        <label>今天住廟人員<span class="sub" id="stayDate"></span></label>
+        <label>今日在廟人員<span class="sub" id="stayDate"></span></label>
         <div id="stayRows"></div>
-        <button class="big send" id="btnStay" onclick="sendStay()">送出住廟回報</button>
+        <button class="big send" id="btnStay" onclick="sendStay()">送出今日在廟人員</button>
         <div class="msg" id="mStay"></div>
       </div>
       <div class="card" id="rWork">
@@ -273,9 +273,10 @@
         <input type="date" id="rDate">
         <label for="rText">內容</label>
         <textarea id="rText" placeholder="完成的事項、待辦、需要注意的情況…"></textarea>
-        <label>照片（最多 3 張，可不附）</label>
+        <label>照片（最多 5 張，可不附）</label>
         <div class="photos" id="photos"></div>
         <input type="file" id="pick" accept="image/*" multiple class="hide">
+        <input type="file" id="camPick" accept="image/*" capture="environment" class="hide">
         <button class="big send" id="btnSend" onclick="send()">送出</button>
         <div class="msg" id="mReport"></div>
       </div>
@@ -334,12 +335,12 @@
 <div id="lightbox" class="hide" onclick="closePhoto()"><img id="lbImg" alt=""><div id="lbMsg"></div></div>
 <footer><img alt="德化" src="logo-mark.png"></footer>
 
-<script src="app.js?v=21"></script>
-<script src="admin.js?v=15"></script>
-<script src="check.js?v=3"></script>
-<script src="cash.js?v=5"></script>
-<script src="repair.js?v=2"></script>
-<script src="home.js?v=1"></script>
+<script src="app.js?v=22"></script>
+<script src="admin.js?v=16"></script>
+<script src="check.js?v=4"></script>
+<script src="cash.js?v=6"></script>
+<script src="repair.js?v=3"></script>
+<script src="home.js?v=2"></script>
 <script src="push.js?v=5"></script>
 </body>
 </html>

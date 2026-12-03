@@ -212,7 +212,7 @@ function adToday() {
   h += '</div><div class="card"><h3 class="ah">今天的班</h3>' + (sch.length ? '' : '<div class="empty gap">今天沒人排班</div>');
   sch.forEach(function (s) { h += '<div class="lrow"><span>' + esc(s.name) + '</span><span>' + esc(s.start) + (s.end ? '–' + esc(s.end) : '') + ' ' + esc(s.note) + '</span></div>'; });
   var st = AD.stays.filter(function (s) { return s.date === t; });
-  h += '</div><div class="card"><h3 class="ah">今天住廟（' + st.length + ' 位）</h3>' + (st.length ? '' : '<div class="empty">還沒有住廟回報</div>');
+  h += '</div><div class="card"><h3 class="ah">今日在廟人員（' + st.length + ' 位）</h3>' + (st.length ? '' : '<div class="empty">還沒有登記今日在廟人員</div>');
   st.forEach(function (s) { h += '<div class="lrow"><span>' + esc(s.area) + '</span><span>' + esc(s.name) + (s.duty ? '・' + esc(s.duty) : '') + '</span><small>' + esc(s.by) + ' 回報</small></div>'; });
   return h + '</div>';
 }
@@ -282,7 +282,7 @@ function adLog() {
        + '<p>' + esc(r.text) + '</p>'
        + (r.photos.length ? '<div class="pl">' + r.photos.map(thumbHtml).join('') + '</div>' : '') + '</div>';
   });
-  h += '</div><div class="card"><h3 class="ah">最近的住廟回報</h3>' + (AD.stays.length ? '' : '<div class="empty">還沒有住廟回報</div>');
+  h += '</div><div class="card"><h3 class="ah">最近的在廟人員紀錄</h3>' + (AD.stays.length ? '' : '<div class="empty">還沒有在廟人員紀錄</div>');
   var cur = '';
   AD.stays.forEach(function (s) {
     if (s.date !== cur) { cur = s.date; h += '<div class="mon">' + dlabel(s.date) + '</div>'; }

@@ -75,9 +75,9 @@ function homeStaff(r) {
   }
   $('homeTodo').innerHTML = h;
   var g = ROLE === 'leader'
-    ? tile('report', '事務回報', "goReport('work')") + tile('stay', '住廟回報', "goReport('stay')") + tile('cal', '排班', "goLead('sched')")
+    ? tile('report', '事務回報', "goReport('work')") + tile('stay', '在廟人員', "goReport('stay')") + tile('cal', '排班', "goLead('sched')")
       + tile('tool', '報修', "goLead('repair')", (t.repair || {}).open) + tile('cash', '零用金', "goLead('cash')") + tile('doc', '回報紀錄', "goLead('log')")
-    : tile('report', '事務回報', "goReport('work')") + tile('stay', '住廟回報', "goReport('stay')")
+    : tile('report', '事務回報', "goReport('work')") + tile('stay', '在廟人員', "goReport('stay')")
       + tile('tool', '報修', "goReport('repair')") + tile('cash', '代墊／請購', "goReport('cash')");
   $('homeTiles').innerHTML = '<div class="tiles ' + (ROLE === 'leader' ? 't3' : 't2') + '">' + g + '</div>';
   staffBadges();
