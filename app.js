@@ -1,5 +1,13 @@
 // ===== 設定：部署 Apps Script 後，把 /exec 網址貼在這裡 =====
 var API = 'https://script.google.com/macros/s/AKfycby8HebCpG-vkz4_Gg6Lb0mfeAdu_dNPyLTGxxbLVMhLtMZyiysfUqaTbkVVng9t_OkW/exec';
+
+// v7.6：鎖住畫面縮放（雙指放大、點兩下放大）。字的大小用上方「字」按鈕調整
+(function () {
+  ['gesturestart', 'gesturechange', 'gestureend'].forEach(function (t) { document.addEventListener(t, function (e) { e.preventDefault(); }, { passive: false }); });
+  document.addEventListener('touchmove', function (e) { if (e.touches && e.touches.length > 1) e.preventDefault(); }, { passive: false });
+  // 點兩下放大：交給 CSS touch-action: manipulation（不攔 touchend，避免吃掉快速連按）
+  document.addEventListener('wheel', function (e) { if (e.ctrlKey) e.preventDefault(); }, { passive: false });
+})();
 var MAX_PHOTOS = 5, PHOTO_MAX_SIDE = 1600, PHOTO_QUALITY = 0.7;
 var WEEK = ['日', '一', '二', '三', '四', '五', '六'];
 var AREAS = ['北一區', '北二區', '桃竹苗', '中區', '南區'], STAY_ROWS = 10, STAY_DUTIES = ['常駐', '輪值', '其他'];
@@ -84,17 +92,18 @@ function logout(text) {
   $('who').textContent = ''; $('sIn').textContent = '—'; $('sOut').textContent = '—';
   if (ROLE === 'helper') { HELPER = ''; store('dh_helper', null); }
   $('app').classList.remove('helper'); $('tab-report').classList.remove('hide');
-  AD = null; TODO = null; TITLE = ''; homeSub = ''; CASH = null; cashArm = ''; cashPh = []; qPh = []; cashPr = ''; prRepair = null; REP = null; repPh = []; repArm = ''; CHK = null; CAL = null; DUTY = null; ROLE = 'staff'; $('tab-lead').classList.add('hide'); show('login'); msg('mLogin', text || '', text ? 'err' : '');
+  AD = null; TODO = null; TITLE = ''; homeSub = ''; CASH = null; cashArm = ''; cashPh = []; qPh = []; cashPr = ''; prRepair = null; prSign = null; SG = null; sgFilter = 'todo'; REP = null; repPh = []; repArm = ''; CHK = null; CAL = null; DUTY = null; ROLE = 'staff'; $('tab-lead').classList.add('hide'); show('login'); msg('mLogin', text || '', text ? 'err' : '');
   if (!$('lname').value) $('lname').value = store('dh_lastname') || '';
   ($('lname').value ? $('pin') : $('lname')).focus();
 }
 
 function tab(t) {
-  ['clock', 'check', 'report', 'schedule', 'news', 'lead', 'visit'].forEach(function (x) {
+  ['clock', 'check', 'report', 'schedule', 'news', 'lead', 'visit', 'sign'].forEach(function (x) {
     $(x).classList.toggle('hide', x !== t);
-    if ($('tab-' + x)) $('tab-' + x).classList.toggle('on', x === t || (t === 'visit' && x === 'clock'));
+    if ($('tab-' + x)) $('tab-' + x).classList.toggle('on', x === t || ((t === 'visit' || t === 'sign') && x === 'clock'));
   });
   if (t === 'visit' && typeof visitOpen === 'function') visitOpen('visitBody');
+  if (t === 'sign' && typeof signOpen === 'function') signOpen('signBody');
   window.scrollTo(0, 0);
   if (t === 'check' && typeof chkLoad === 'function') { CHK_HOST = 'chkStaff'; chkRender(); chkLoad('chkStaff'); }
   if (t === 'schedule') { load(); if (schedMode === 'cal') calLoad('calStaff'); }

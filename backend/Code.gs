@@ -23,7 +23,7 @@
  * 每天早上自動檢查未來 7 天，有哪天沒人排班就推播提醒（觸發器由 setup() 建立）。
  */
 
-var VERSION = '7.5';          // 每次更新遞增；更新器用 ?action=ping 確認新版已上線
+var VERSION = '7.6';          // 每次更新遞增；更新器用 ?action=ping 確認新版已上線
 
 var CONFIG = {
   TEMPLE_LAT: 23.783748,      // 發一靈隱德化宮
@@ -67,6 +67,9 @@ var SHEETS = {
   duty:     { name: '輪值',     header: ['起日', '迄日', '區域', '備註'] },
   regions:  { name: '區域',     header: ['區域', '負責前賢', '服務正', '服務副', '電話', '說明'] },
   hol:      { name: '假日',     header: ['日期', '名稱'] },
+  sign:     { name: '簽呈',     header: ['編號', '建立時間', '申請人', '主旨', '說明', '擬辦', '預估金額', '主體', '期限', '附件1', '附件2', '附件3', '狀態',
+                                         '組長會簽人', '組長結果', '組長意見', '組長會簽時間', '財務會簽人', '財務結果', '財務意見', '財務會簽時間',
+                                         '核示人', '核示時間', '核示意見', '請購單號'] },
   visit:    { name: '來訪',     header: ['編號', '日期', '時間', '來訪者', '單位／團體', '人數', '事由', '接待人', '用餐', '住宿', '離開時間', '備註', '照片1', '照片2', '照片3', '登記人'] },
   repairs:  { name: '報修',     header: ['編號', '建立時間', '回報人', '地點', '狀況', '緊急', '照片1', '照片2', '照片3', '狀態', '處理人', '更新時間', '處理說明', '請購單號'] },
   stats:    { name: '統計',     header: ['月份', '姓名', '排班天數', '出勤天數', '實際出勤時數', '缺簽退天數', '更新時間'] }
@@ -87,6 +90,7 @@ var SETTINGS = [
   ['來訪事由',       '參訪（需要接待）,參訪團體,洽公（機關／里長／公所）,廠商／送貨,維修／施工,親友探訪,媒體採訪,其他', '來訪登記的事由選項，用逗號分隔'],
   ['推播：輪值',     '是',  '是／否（換區前一天提醒組長和管理者下一區是誰）'],
   ['推播：報修',     '是',  '是／否（新報修通知組長和管理者；緊急的也通知執行長；完成時通知回報人）'],
+  ['推播：簽呈',     '是',  '是／否（新簽呈通知組長、財務會簽；會簽完通知執行長；核示結果通知申請人）'],
   ['零用金科目',     '香燭供品,供果供品,食材,餐點,清潔用品,文具,水電修繕,設備,住宿寢具,佛具,活動班程,印刷文宣,交通,雜支', '用逗號分隔'],
   ['零用金核准門檻(元)', '5000', '支出或代墊超過這個金額，要先開請購單，執行長核准後才能記帳'],
   ['免核准科目',     '供果供品', '這些科目超過門檻也不用核准，用逗號分隔'],
@@ -114,14 +118,14 @@ function actor_(me, b) {
   return me.name + '（' + w + '）';
 }
 var VIEW_ROLES = ['前賢', '執行長', '財務'];     // 唯讀看出勤（排班、回報、公告）
-var PUSH_DESC = { '組員': '回報、公告、節日、缺人提醒和報修結果', '組長': '回報、簽到退、缺人提醒、節日、報修、財務和公告', '前賢': '回報和公告',
-                  '執行長': '回報、公告、請購核准和緊急報修', '財務': '回報、公告和財務', '管理者': '回報、簽到退、缺人提醒、節日、報修和財務' };
+var PUSH_DESC = { '組員': '回報、公告、節日、缺人提醒和報修結果', '組長': '回報、簽到退、缺人提醒、節日、報修、財務、簽呈會簽和公告', '前賢': '回報和公告',
+                  '執行長': '回報、公告、請購核准、簽呈核示和緊急報修', '財務': '回報、公告、財務和簽呈會簽', '管理者': '回報、簽到退、缺人提醒、節日、報修和財務' };
 
 // ===== 快取：讀試算表很慢（每次 0.2–0.5 秒），常用資料放在 Script Cache 最多 10 分鐘 =====
 // App 裡任何寫入都會立刻清掉相關快取；直接改試算表會由 onEdit 清掉全部快取
 var CACHE_TTL = 600;
 var CK = { users: 'c_users', settings: 'c_settings', shifts: 'c_shifts_', news: 'c_news_', clock: 'c_clock_',
-           reports: 'c_reports', stays: 'c_stays', dev: 'c_dev', photos: 'c_photos', cash: 'c_cash', preq: 'c_preq', repairs: 'c_repairs', locs: 'c_locs', fest: 'c_fest', duty: 'c_duty', regions: 'c_regions', chkItems: 'c_chkitems', hol: 'c_hol', visit: 'c_visit', chk: 'c_chk_' };   // 結尾是 _ 的會加上今天日期
+           reports: 'c_reports', stays: 'c_stays', dev: 'c_dev', photos: 'c_photos', cash: 'c_cash', preq: 'c_preq', repairs: 'c_repairs', locs: 'c_locs', fest: 'c_fest', duty: 'c_duty', regions: 'c_regions', chkItems: 'c_chkitems', hol: 'c_hol', visit: 'c_visit', sign: 'c_sign', chk: 'c_chk_' };   // 結尾是 _ 的會加上今天日期
 var _users = null, _bustKeys = [];
 function cache_(key, loader) {
   var c = CacheService.getScriptCache(), v = null;
@@ -185,6 +189,7 @@ function cfg_() {
     nRepair: map['推播：報修'] !== '否',
     nFest: map['推播：節日'] !== '否',
     nDuty: map['推播：輪值'] !== '否',
+    nSign: map['推播：簽呈'] !== '否',
     cashCats: splitList_(map['零用金科目']),
     cashLimit: Number(map['零用金核准門檻(元)']) || 5000,
     cashExempt: splitList_(map['免核准科目']),
@@ -223,6 +228,7 @@ function doPost(e) {
     if (body.action === 'me')     return me_(body);
     if (body.action === 'cal')    return cal_(body);
     if (body.action === 'visit')  return visit_(body);
+    if (body.action === 'sign')   return sign_(body);
     throw new Error('未知的操作');
   });
 }
@@ -1038,6 +1044,7 @@ function todo_(me, today, extra) {
       bal: caps.all ? cd.bal : null, quota: caps.all ? c.cashQuota : null
     };
   } catch (e) {}
+  try { t.sign = signTodo_(me); } catch (e) {}
   try {
     var st = chkState_(today), items = chkItemsFor_(today).filter(function (x) { return x.type === 'check'; });
     t.chk = { total: items.length, done: items.filter(function (x) { return (st[chkKey_(x.sec, x.item)] || {}).v; }).length };
@@ -1385,6 +1392,9 @@ function preqWrite_(b, me, caps, c, stamp) {
     if (quotes.length < 2 && !reason) throw new Error('請附至少 2 家報價；只有 1 家或沒有報價，請填原因');
     var rep = String(b.repair || ''), repair = null;
     if (rep) { repair = repairRows_().filter(function (x) { return x.id === rep; })[0]; if (!repair) throw new Error('找不到報修單 ' + rep); }
+    var sgId = String(b.sign || ''), sg = null;
+    if (sgId) { sg = signRows_().filter(function (x) { return x.id === sgId; })[0]; if (!sg || sg.status !== '核准') throw new Error('簽呈 ' + sgId + ' 不存在或還沒核准'); if (sg.pr) throw new Error('這張簽呈已經開過請購單 ' + sg.pr); }
+    if (sg && note.indexOf(sgId) < 0) note = ('依簽呈 ' + sgId + '　' + note).slice(0, 300);
     var id = newId_('P', preqRows_()), links = savePhotos_(quotes, me.name, '報價');
     sh = ensureHeader_('preq');
     sh.appendRow([id, stamp, me.name, item, note, est, cat, links[0], links[1], links[2], reason, rep, '待核准', '', '', '', '', ent]);
@@ -1393,6 +1403,7 @@ function preqWrite_(b, me, caps, c, stamp) {
       rs.getRange(repair.row, 14).setValue(id);
       if (repair.status === '待處理') rs.getRange(repair.row, 10, 1, 3).setValues([['處理中', me.name, stamp]]);
     }
+    if (sg) { sheet_('sign').getRange(sg.row, 25).setValue(id); bust_(['sign']); }
     log_(me.name, '請購', item + ' ' + money_(est) + ' 元（報價 ' + quotes.length + ' 家）');
     cashNotify_('📝 待核准請購（' + ent + '）：' + me.name + ' ' + item + ' ' + money_(est) + ' 元', '報價 ' + quotes.length + ' 家' + (reason ? '（' + reason + '）' : '') + (note ? '\n' + note : ''), ['執行長', '管理者']);
     return { id: id, status: '待核准' };
@@ -1626,6 +1637,7 @@ function photoIds_() {
     preqData_().forEach(function (e) { add(e.quotes, '*'); });   // v7.0：請購大家都看得到
     repairData_().forEach(function (e) { add(e.photos, '*'); });
     try { visitRows_().forEach(function (e) { add(e.photos, '*'); }); } catch (e) {}
+    try { signRows_().forEach(function (e) { add(e.photos, '*'); }); } catch (e) {}   // v7.6 簽呈附件大家都看得到
     return ids;
   });
 }
@@ -1863,5 +1875,131 @@ function visit_(b) {
       return { id: x.id, out: t };
     }
     throw new Error('未知的來訪操作');
+  } finally { lock.releaseLock(); }
+}
+
+
+// ===== v7.6 簽呈：送出 → 組長、財務會簽（順序不拘，兩邊都簽完）→ 執行長核示 =====
+// 所有角色都看得到（住廟輪值除外）；組員、組長、管理者（含秘書）可以送；會簽「同意」或「有意見」都會送到執行長，由執行長決定
+var SIGN_COLS = 25;
+var SIGN_ROLES = ['組員', '組長', '管理者'];
+var SIGN_OPEN = ['會簽中', '待核示'];
+function signRows_() {
+  return cache_(CK.sign, function () {
+    var sh = sheet_('sign'), n = sh.getLastRow() - 1;
+    if (n < 1) return [];
+    var st = Math.max(2, sh.getLastRow() - 300);
+    return sh.getRange(st, 1, sh.getLastRow() - st + 1, SIGN_COLS).getDisplayValues().map(function (r, i) {
+      return { row: st + i, id: r[0], created: r[1], by: r[2], subject: r[3], body: r[4], plan: r[5], est: num_(r[6]), ent: r[7], due: normDate_(r[8]),
+               photos: phs_([r[9], r[10], r[11]]), status: r[12],
+               lead: { by: r[13], res: r[14], note: r[15], at: r[16] }, fin: { by: r[17], res: r[18], note: r[19], at: r[20] },
+               decBy: r[21], decAt: r[22], decNote: r[23], pr: r[24] };
+    }).filter(function (x) { return x.id; });
+  });
+}
+function signNotify_(title, body, roles, names, except) {
+  if (!cfg_().nSign) return;
+  try {
+    var seen = {}, list = devices_(null).filter(function (d) {
+      if (seen[d.token] || d.name === except || (roles.indexOf(d.role) < 0 && (names || []).indexOf(d.name) < 0)) return false;
+      return (seen[d.token] = true);
+    });
+    fcm_(list, title, body, 'sign');
+  } catch (e) {}
+}
+// 這個人現在能會簽哪一欄：組長 → lead、財務 → fin（自己送的不能自己會簽）
+function signSlot_(me, x) {
+  if (x.status !== '會簽中' || x.by === me.name) return '';
+  if (me.role === '組長' && !x.lead.res) return 'lead';
+  if (me.role === '財務' && !x.fin.res) return 'fin';
+  return '';
+}
+function signTodo_(me) {
+  var rows = signRows_(), open = rows.filter(function (x) { return SIGN_OPEN.indexOf(x.status) >= 0; });
+  var t = { open: open.length,
+            cosign: open.filter(function (x) { return signSlot_(me, x); }).length,
+            decide: me.role === '執行長' ? open.filter(function (x) { return x.status === '待核示'; }).length : 0,
+            mine: open.filter(function (x) { return x.by === me.name; }).length };
+  if (me.role === '執行長') t.list = open.filter(function (x) { return x.status === '待核示'; }).slice(-3).reverse().map(function (x) { return { subject: x.subject, by: x.by, est: x.est }; });
+  return t;
+}
+function sign_(b) {
+  var me = auth_(b.u), op = b.op;
+  if (me.role === HELPER_ROLE) throw new Error('住廟輪值帳號不能使用簽呈');
+  if (op === 'list') {
+    var rows = signRows_().slice(-150).reverse().map(function (x) { var y = {}; for (var k in x) if (k !== 'row') y[k] = x[k]; y.slot = signSlot_(me, x); return y; });
+    return { me: { name: me.name, role: me.role }, canAdd: SIGN_ROLES.indexOf(me.role) >= 0, canDecide: me.role === '執行長',
+             canPreq: cashCaps_(me.role).request, ents: ENTITIES, today: day_(0), rows: rows };
+  }
+  var lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    var sh = ensureHeader_('sign'), stamp = "'" + fmt_(new Date(), 'yyyy-MM-dd HH:mm'), note = String(b.note || '').trim().slice(0, 500);
+    bust_(['sign']);
+    if (op === 'add') {
+      if (SIGN_ROLES.indexOf(me.role) < 0) throw new Error(me.role + '帳號不能送簽呈');
+      var subject = String(b.subject || '').trim().slice(0, 60), body = String(b.body || '').trim().slice(0, 2000), plan = String(b.plan || '').trim().slice(0, 1000);
+      if (!subject) throw new Error('請填主旨');
+      if (!body) throw new Error('請填說明（事由）');
+      var est = b.est === '' || b.est == null ? 0 : Math.round(Number(b.est));
+      if (!(est >= 0 && est <= 100000000)) throw new Error('預估金額請填數字');
+      var ent = ENTITIES.indexOf(b.ent) >= 0 ? b.ent : '';
+      var due = normDate_(b.due) || '';
+      if (due && due < day_(0)) throw new Error('期限不能是過去的日期');
+      var photos = Array.isArray(b.photos) ? b.photos : [], links = savePhotos_(photos, me.name, '簽呈');
+      var id = newId_('S', signRows_());
+      // 沒有別的組長（或沒有財務）可以會簽時，那一欄直接標「免」
+      var us = users_().filter(function (u) { return u.enabled && u.name !== me.name; });
+      var noLead = !us.some(function (u) { return u.role === '組長'; }), noFin = !us.some(function (u) { return u.role === '財務'; });
+      var lead = noLead ? ['', '免', me.role === '組長' ? '申請人是組長' : '沒有組長帳號', stamp] : ['', '', '', ''];
+      var fin = noFin ? ['', '免', '沒有財務帳號', stamp] : ['', '', '', ''];
+      var status = noLead && noFin ? '待核示' : '會簽中';
+      sh.appendRow([id, stamp, me.name, subject, body, plan, est || '', ent, due ? "'" + due : '', links[0], links[1], links[2], status]
+                   .concat(lead, fin, ['', '', '', '']));
+      bust_(['sign', 'photos']);
+      log_(me.name, '送簽呈', subject + (est ? ' ' + money_(est) + ' 元' : ''));
+      var t1 = '🗂 簽呈：' + me.name + '「' + subject + '」', b1 = body.slice(0, 80) + (est ? '\n預估 ' + money_(est) + ' 元' : '');
+      if (status === '會簽中') signNotify_(t1 + ' 請會簽', b1, [noLead ? '' : '組長', noFin ? '' : '財務'], [], me.name);
+      else signNotify_(t1 + ' 待核示', b1, ['執行長'], [], me.name);
+      return { id: id, status: status };
+    }
+    var x = signRows_().filter(function (r) { return r.id === String(b.id || ''); })[0];
+    if (!x) throw new Error('找不到這張簽呈，請重新整理');
+    if (op === 'cosign') {
+      var slot = signSlot_(me, x);
+      if (!slot) throw new Error(x.status !== '會簽中' ? '這張簽呈已經是「' + x.status + '」' : x.by === me.name ? '自己送的簽呈不能自己會簽' : '這張簽呈不需要你會簽，或已經會簽過了');
+      var res = b.res === '有意見' ? '有意見' : '同意';
+      if (res === '有意見' && !note) throw new Error('請填意見');
+      sh.getRange(x.row, slot === 'lead' ? 14 : 18, 1, 4).setValues([[me.name, res, note, stamp]]);
+      var other = slot === 'lead' ? x.fin : x.lead, done = !!other.res;
+      if (done) sh.getRange(x.row, 13).setValue('待核示');
+      bust_(['sign']);
+      log_(me.name, '會簽', x.subject + '：' + res + (note ? '（' + note + '）' : ''));
+      if (done) signNotify_('🗂 簽呈待核示：' + x.by + '「' + x.subject + '」', '組長、財務都會簽了' + (x.est ? '\n預估 ' + money_(x.est) + ' 元' : ''), ['執行長'], [], me.name);
+      return { status: done ? '待核示' : '會簽中' };
+    }
+    if (op === 'decide') {
+      if (me.role !== '執行長') throw new Error('只有執行長可以核示');
+      if (x.status !== '待核示') throw new Error(x.status === '會簽中' ? '還在會簽中，組長、財務都會簽後才能核示' : '這張簽呈已經是「' + x.status + '」');
+      var st = b.res === '退回' ? '退回' : '核准';
+      if (st === '退回' && !note) throw new Error('請填退回原因');
+      sh.getRange(x.row, 13).setValue(st);
+      sh.getRange(x.row, 22, 1, 3).setValues([[me.name, stamp, note]]);
+      bust_(['sign']);
+      log_(me.name, st === '核准' ? '核准簽呈' : '退回簽呈', x.by + '「' + x.subject + '」' + (note ? '（' + note + '）' : ''));
+      var cos = [x.lead.by, x.fin.by].filter(String);
+      signNotify_((st === '核准' ? '✅ 簽呈核准：' : '❌ 簽呈退回：') + x.subject, (note ? (st === '核准' ? '核示：' : '原因：') + note : '') + (st === '核准' && x.est ? '\n要花錢的話，在簽呈裡按「依此簽呈開請購」' : ''), [], [x.by].concat(cos), me.name);
+      return { status: st };
+    }
+    if (op === 'withdraw') {
+      if (SIGN_OPEN.indexOf(x.status) < 0) throw new Error('這張簽呈已經是「' + x.status + '」，不能撤回');
+      if (x.by !== me.name && me.role !== '管理者') throw new Error('只有申請人可以撤回');
+      sh.getRange(x.row, 13).setValue('撤回');
+      if (note) sh.getRange(x.row, 24).setValue(note);
+      bust_(['sign']);
+      log_(me.name, '撤回簽呈', x.subject + (note ? '（' + note + '）' : ''));
+      return { status: '撤回' };
+    }
+    throw new Error('未知的簽呈操作');
   } finally { lock.releaseLock(); }
 }

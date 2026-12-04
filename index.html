@@ -2,7 +2,7 @@
 <html lang="zh-Hant">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="robots" content="noindex, nofollow">
 <meta name="theme-color" content="#1C264D">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -35,7 +35,8 @@
   .out{background:var(--white);color:var(--navy);border:2px solid var(--navy)}
   .big:disabled{opacity:.5}
   label{display:block;font-size:14px;margin:0 0 6px;font-weight:700}
-  input,textarea,select{width:100%;font:inherit;font-size:16px;padding:12px;border:1px solid #c9c9c9;border-radius:8px;margin-bottom:16px;color:var(--navy);background:#fff}
+  html{touch-action:manipulation;-webkit-text-size-adjust:100%;text-size-adjust:100%}
+  input,textarea,select{width:100%;font:inherit;font-size:var(--inz,16px);padding:12px;border:1px solid #c9c9c9;border-radius:8px;margin-bottom:16px;color:var(--navy);background:#fff}
   textarea{min-height:160px;resize:vertical}
   .send{background:var(--gold);color:var(--navy)}
   .msg{min-height:24px;text-align:center;font-size:15px;margin-top:4px}
@@ -193,6 +194,19 @@
   .tnone{color:#2e7d32;padding:8px 0 2px}
   .hero{background:var(--navy);color:#fff}
   .hero .hh{display:flex;justify-content:space-between;align-items:center}.hero .hh b{font-size:18px}.hero .hh i{font-style:normal;background:var(--gold);color:var(--navy);font-weight:700;border-radius:14px;padding:2px 12px}
+  .hbs{display:flex;gap:8px;flex-wrap:wrap}.hbs .hb{flex:1}
+  .hero .hl.dim{opacity:.75}
+  .sgnew summary{cursor:pointer;list-style:none;font-weight:700}.sgnew[open] summary{margin-bottom:12px}
+  .sgnew textarea{min-height:90px}
+  .sg .sgb{white-space:pre-wrap}.sg .sgp{white-space:pre-wrap;background:#f6f3ea;border-radius:8px;padding:8px 10px}
+  .sg.sgme{border-left:4px solid var(--gold);padding-left:10px}
+  .sg textarea{min-height:70px;margin:8px 0 0}
+  .sgflow{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-top:8px}
+  .sgco{background:#f1f1f1;border-radius:8px;padding:6px 8px;font-size:13px}.sgco b{display:block;font-size:12px;opacity:.7}
+  .sgco.ok{background:#e6f2e7}.sgco.warn{background:#fff1d6}.sgco.bad{background:#fde3e3}.sgco.wait span{opacity:.6}
+  .sgco p{margin:4px 0 0;font-size:13px;white-space:pre-wrap}
+  .dim{color:#888;font-size:13px}
+  .instl{display:block;text-align:center;margin-top:16px;font-size:16px;color:var(--navy);font-weight:700}
   .hero .hl{display:flex;justify-content:space-between;gap:8px;background:rgba(255,255,255,.1);border-radius:10px;padding:10px 12px;margin-top:8px;font-size:16px}
   .hero .gold,.hero .hl.gold{color:var(--gold)}.hero .hl.dim{background:none;padding:6px 0 0;opacity:.85;font-size:15px}
   .hero .big2{font-size:30px;font-weight:700;margin-top:4px}
@@ -232,8 +246,10 @@
     <button class="big in" id="btnLogin" onclick="login()">進入</button>
     <div class="msg" id="mLogin"></div>
     <small>第一次輸入後，這支手機會記住你，之後不用再輸入</small>
+    <a class="instl" href="install.html">📲 安裝到手機主畫面</a>
   </div>
 </div>
+<script>if ((window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone) document.write('<style>.instl{display:none}</style>');</script>
 
 <div id="app" class="hide">
   <header>
@@ -311,6 +327,10 @@
       <div id="visitBody"></div>
     </section>
 
+    <section id="sign" class="hide">
+      <div id="signBody"></div>
+    </section>
+
     <section id="schedule" class="hide">
       <div class="seg"><button id="sg-sched" class="on" onclick="schedSeg('sched')">班表</button><button id="sg-cal" onclick="schedSeg('cal')">行事曆</button></div>
       <div class="msg" id="mSched"></div>
@@ -354,13 +374,14 @@
 <div id="lightbox" class="hide" onclick="closePhoto()"><img id="lbImg" alt=""><div id="lbMsg"></div></div>
 <footer><img alt="德化" src="logo-mark.png"></footer>
 
-<script src="app.js?v=27"></script>
-<script src="admin.js?v=19"></script>
+<script src="app.js?v=28"></script>
+<script src="admin.js?v=20"></script>
 <script src="check.js?v=5"></script>
-<script src="cash.js?v=7"></script>
+<script src="cash.js?v=8"></script>
 <script src="repair.js?v=3"></script>
-<script src="home.js?v=5"></script>
+<script src="home.js?v=6"></script>
 <script src="visit.js?v=1"></script>
+<script src="sign.js?v=1"></script>
 <script src="push.js?v=6"></script>
 </body>
 </html>

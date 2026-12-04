@@ -127,6 +127,7 @@ function adRender() {
   if (adTab === 'repair') { REP_HOST = HOST.body; repRender(); return; }
   if (adTab === 'more') { $(HOST.body).innerHTML = adMore(); return; }
   if (adTab === 'visit') { visitOpen(HOST.body); return; }
+  if (adTab === 'sign') { signOpen(HOST.body); return; }
   if (!AD) return;
   var h = '';
   if (adTab === 'home') h = adHome();

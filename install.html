@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#1C264D">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="德化廟務">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png">
+<title>安裝德化廟務</title>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;700&display=swap" rel="stylesheet">
+<style>
+  :root{--navy:#1C264D;--gold:#F7CC71;--gray:#E6E6E6}
+  *{box-sizing:border-box;margin:0;padding:0}
+  html{touch-action:manipulation;-webkit-text-size-adjust:100%}
+  body{font-family:"Noto Sans TC",sans-serif;background:var(--gray);color:var(--navy);min-height:100vh;font-size:17px;line-height:1.6}
+  header{background:var(--navy);color:#fff;padding:calc(28px + env(safe-area-inset-top)) 20px 24px;text-align:center;border-bottom:4px solid var(--gold)}
+  header img{width:76px;height:76px;border-radius:18px;display:block;margin:0 auto 10px}
+  header h1{font-size:26px}
+  header p{opacity:.85;font-size:15px}
+  main{max-width:520px;margin:0 auto;padding:20px 16px 40px}
+  .card{background:#fff;border-radius:14px;padding:20px;margin-bottom:16px}
+  .card h2{font-size:20px;margin-bottom:10px}
+  .btn{display:block;width:100%;border:0;border-radius:12px;padding:18px;font:inherit;font-size:21px;font-weight:700;background:var(--gold);color:var(--navy);text-align:center;text-decoration:none;cursor:pointer;margin-top:8px}
+  .btn.navy{background:var(--navy);color:#fff}
+  .btn.ghost{background:#fff;border:2px solid var(--navy);font-size:17px;padding:12px}
+  ol{padding-left:0;list-style:none;counter-reset:s}
+  ol li{counter-increment:s;position:relative;padding:10px 0 10px 46px;border-top:1px solid #eee}
+  ol li:first-child{border-top:0}
+  ol li::before{content:counter(s);position:absolute;left:0;top:10px;width:32px;height:32px;border-radius:50%;background:var(--navy);color:#fff;font-weight:700;display:flex;align-items:center;justify-content:center}
+  .ic{display:inline-block;vertical-align:-4px;width:22px;height:22px}
+  .tip{background:#fff6dd;border-radius:10px;padding:12px 14px;font-size:15px;margin-top:12px}
+  .ok{text-align:center;font-size:19px}
+  .qr{width:220px;margin:8px auto}.qr svg{width:100%;height:auto;display:block}
+  small{display:block;color:#5a5f73;font-size:14px;margin-top:8px}
+  .hide{display:none!important}
+</style>
+</head>
+<body>
+<header>
+  <img src="icon-192.png" alt="">
+  <h1>德化廟務</h1>
+  <p>德化宮 廟務總管小組</p>
+</header>
+<main>
+  <!-- 已經從主畫面打開 -->
+  <div class="card ok hide" id="vDone">✅ 已經安裝好了<a class="btn navy" href="./">打開德化廟務</a></div>
+
+  <!-- LINE 等 App 內建的瀏覽器：沒辦法安裝，要先換瀏覽器 -->
+  <div class="card hide" id="vInApp">
+    <h2>請先用<span id="brName">瀏覽器</span>打開</h2>
+    <p>現在是在 <b id="appName">LINE</b> 裡面開的網頁，沒辦法安裝。</p>
+    <a class="btn" id="extBtn" href="#">用<span id="brName2">瀏覽器</span>打開</a>
+    <small id="inAppHow">如果按了沒反應：按右上角「⋯」→「用預設瀏覽器開啟」</small>
+    <button class="btn ghost" onclick="copyLink()">複製連結</button>
+  </div>
+
+  <!-- Android -->
+  <div class="card hide" id="vAndroid">
+    <h2>Android 手機</h2>
+    <button class="btn" id="aBtn" onclick="doInstall()">一鍵安裝</button>
+    <div id="aManual" class="hide">
+      <p>如果沒有出現「一鍵安裝」，請照這樣做（用 Chrome 開）：</p>
+      <ol>
+        <li>按右上角 <b>⋮</b></li>
+        <li>按「<b>安裝應用程式</b>」或「<b>加到主畫面</b>」</li>
+        <li>按「<b>安裝</b>」，主畫面就會出現「德化廟務」</li>
+      </ol>
+    </div>
+  </div>
+
+  <!-- iPhone -->
+  <div class="card hide" id="vIos">
+    <h2>iPhone</h2>
+    <div class="tip hide" id="iNotSafari">請用 <b>Safari</b> 打開這一頁（Chrome、LINE 裡面沒辦法加入主畫面）。<button class="btn ghost" onclick="copyLink()">複製連結，貼到 Safari</button></div>
+    <ol>
+      <li>按下方（或上方）的「<b>分享</b>」
+        <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="#1C264D" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M8 7l4-4 4 4M6 11H5v10h14V11h-1"/></svg>
+        按鈕</li>
+      <li>往下滑，按「<b>加入主畫面</b>」
+        <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="#1C264D" stroke-width="2" stroke-linecap="round"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="M12 8v8M8 12h8"/></svg></li>
+      <li>右上角按「<b>新增</b>」</li>
+      <li>從主畫面的「<b>德化廟務</b>」圖示打開</li>
+    </ol>
+    <div class="tip">Apple 不允許網頁一鍵安裝，iPhone 一定要照上面的步驟加入主畫面。要收通知也一定要從主畫面打開（iOS 16.4 以上）。</div>
+  </div>
+
+  <!-- 電腦 -->
+  <div class="card hide" id="vDesk">
+    <h2>請用手機掃描</h2>
+    <div class="qr" id="qr"></div>
+    <small style="text-align:center">掃了會打開這一頁，再照手機的步驟安裝</small>
+    <a class="btn ghost" href="./">直接在電腦使用</a>
+  </div>
+
+  <div class="card">
+    <h2>安裝好之後</h2>
+    <p>打開「德化廟務」，輸入<b>姓名</b>和 <b>PIN</b> 登入（PIN 請問管理者）。</p>
+    <small>不安裝也可以：直接用瀏覽器打開 dehuaacademy.github.io/dehua-temple-management 使用，只是沒有主畫面圖示，iPhone 也收不到通知。</small>
+  </div>
+</main>
+<script src="qr.js"></script>
+<script>
+var $ = function (id) { return document.getElementById(id); };
+var ua = navigator.userAgent || '', isIos = /iPhone|iPad|iPod/i.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1), isAnd = /Android/i.test(ua);
+var inApp = /Line\//i.test(ua) ? 'LINE' : /FBAN|FBAV|FB_IAB/i.test(ua) ? 'Facebook' : /Instagram/i.test(ua) ? 'Instagram' : /MicroMessenger/i.test(ua) ? '微信' : '';
+var standalone = (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone;
+var here = location.origin + location.pathname;
+var deferred = null;
+function show(id) { $(id).classList.remove('hide'); }
+function copyLink() {
+  var t = here;
+  (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(function () { alert('已複製連結，請到 ' + (isIos ? 'Safari' : 'Chrome') + ' 網址列貼上'); })
+    .catch(function () { prompt('請長按複製這個連結', t); });
+}
+function doInstall() {
+  if (!deferred) { show('aManual'); return; }
+  deferred.prompt();
+  deferred.userChoice.then(function (c) { if (c.outcome === 'accepted') { $('aBtn').textContent = '安裝中… 完成後主畫面會出現「德化廟務」'; } deferred = null; });
+}
+window.addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); deferred = e; $('aBtn').textContent = '一鍵安裝'; $('aManual').classList.add('hide'); });
+window.addEventListener('appinstalled', function () { $('aBtn').textContent = '✅ 已安裝，到主畫面打開「德化廟務」'; });
+if (standalone) show('vDone');
+else if (inApp && (isIos || isAnd)) {
+  show('vInApp');
+  var br = isIos ? 'Safari' : 'Chrome';
+  $('brName').textContent = br; $('brName2').textContent = br; $('appName').textContent = inApp;
+  // LINE 支援 openExternalBrowser=1 直接換到預設瀏覽器；Android 用 intent 指定 Chrome
+  $('extBtn').href = inApp === 'LINE' ? here + '?openExternalBrowser=1'
+    : isAnd ? 'intent://' + here.replace(/^https?:\/\//, '') + '#Intent;scheme=https;package=com.android.chrome;end' : here;
+  if (inApp === 'LINE' && /[?&]openExternalBrowser=1/.test(location.search)) $('inAppHow').textContent = '按右上角「⋯」→「用預設瀏覽器開啟」';
+  if (inApp !== 'LINE') $('inAppHow').textContent = '如果按了沒反應：按右上角「⋯」→「用瀏覽器開啟」';
+}
+else if (isAnd) {
+  show('vAndroid');
+  setTimeout(function () { if (!deferred) { $('aBtn').textContent = '安裝'; show('aManual'); } }, 2500);
+}
+else if (isIos) {
+  show('vIos');
+  if (/CriOS|FxiOS|EdgiOS/i.test(ua)) show('iNotSafari');
+}
+else {
+  show('vDesk');
+  try { var q = qrcode(0, 'M'); q.addData(here); q.make(); $('qr').innerHTML = q.createSvgTag({ cellSize: 6, margin: 2 }); } catch (e) {}
+}
+</script>
+</body>
+</html>

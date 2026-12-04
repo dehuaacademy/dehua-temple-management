@@ -1,7 +1,7 @@
 // ===== 財務：請購｜記帳｜月報 =====
 // 組員：回報 →「財務」；組長：管理 →「財務」；管理者、前賢、執行長、財務：上方「財務」分頁
 var CASH = null, CASH_HOST = '', cashWho = '', cashArm = '', cashType = '', cashMonth = '', cashSeg = 'book';
-var cashPr = '', prRepair = null;     // 記帳時預選的請購單；開請購單時對應的報修單 {id, loc}
+var cashPr = '', prRepair = null, prSign = null;     // 記帳時預選的請購單；開請購單時對應的報修單 {id, loc}；v7.6 依簽呈開請購 {id, subject, est, ent}
 var cashPh = [], qPh = [];
 var cashEnt = '';                     // 月報篩選主體（空白＝全部）            // 收據照片、報價照片（已壓縮的 dataURL）
 
@@ -12,7 +12,7 @@ function cashLoad() {
   return apiPost({ action: 'cash', op: 'list', u: CODE }).then(function (r) {
     if (CODE !== who) return;
     var same = CASH && JSON.stringify(CASH) === JSON.stringify(r);
-    if (!CASH && !prRepair) {   // 第一次打開：依角色決定先看哪一頁
+    if (!CASH && !prRepair && !prSign) {   // 第一次打開：依角色決定先看哪一頁
       var k = r.caps;
       cashSeg = (typeof cashWant !== 'undefined' && cashWant) || (k.approve ? 'preq' : (k.spend || k.advance || k.direct || k.fund) ? 'book' : 'month');
       if (typeof cashWant !== 'undefined') cashWant = '';
@@ -115,9 +115,10 @@ function preqHtml() {
   if (k.request) {
     h += '<div class="card"><h3 class="ah">開請購單</h3>'
        + (prRepair ? '<div class="clink">🔧 對應報修：' + esc(prRepair.loc) + ' <a onclick="prRepair=null;cashRender()">取消對應</a></div>' : '')
-       + '<input id="pqItem" maxlength="60" placeholder="品項：要買什麼、修什麼">'
-       + '<div class="srow2"><select id="pqCat" onchange="entAuto(\'pqCat\',\'pqEnt\')">' + catOpts() + '</select><select id="pqEnt">' + entOpts('', '主體') + '</select></div>'
-       + '<input id="pqEst" type="number" inputmode="numeric" placeholder="預估金額（元）">'
+       + (prSign ? '<div class="clink">🗂 依簽呈 ' + esc(prSign.id) + '：' + esc(prSign.subject) + ' <a onclick="prSign=null;cashRender()">取消對應</a></div>' : '')
+       + '<input id="pqItem" maxlength="60" placeholder="品項：要買什麼、修什麼"' + (prSign ? ' value="' + esc(prSign.subject.slice(0, 60)) + '"' : '') + '>'
+       + '<div class="srow2"><select id="pqCat" onchange="entAuto(\'pqCat\',\'pqEnt\')">' + catOpts() + '</select><select id="pqEnt">' + entOpts(prSign ? prSign.ent : '', '主體') + '</select></div>'
+       + '<input id="pqEst" type="number" inputmode="numeric" placeholder="預估金額（元）"' + (prSign && prSign.est ? ' value="' + prSign.est + '"' : '') + '>'
        + '<input id="pqNote" maxlength="300" placeholder="用途、說明（可空白）">'
        + '<label>報價照片（至少 2 家，最多 5 張）</label><div class="photos" id="pqPhotos"></div>'
        + '<input type="file" id="pqPick" accept="image/*" multiple class="hide">'
@@ -299,14 +300,14 @@ function cashEntSet(id, ent) {
 }
 function preqAdd() {
   var x = { op: 'padd', item: $('pqItem').value.trim(), cat: $('pqCat').value, est: Number($('pqEst').value), note: $('pqNote').value.trim(),
-            reason: $('pqReason').value.trim(), quotes: qPh, repair: prRepair ? prRepair.id : '', ent: $('pqEnt').value };
+            reason: $('pqReason').value.trim(), quotes: qPh, repair: prRepair ? prRepair.id : '', sign: prSign ? prSign.id : '', ent: $('pqEnt').value };
   if (!x.item) { toast('⚠️ 請填品項'); return; }
   if (!x.cat) { toast('⚠️ 請選擇科目'); return; }
   if (!x.ent) { toast('⚠️ 請選主體（德化宮或基金會）'); return; }
   if (!(x.est > 0)) { toast('⚠️ 請填預估金額'); return; }
   if (qPh.length < 2 && !x.reason) { toast('⚠️ 請附至少 2 家報價，或填只有 1 家的原因'); $('pqReason').focus(); return; }
   cashSend(x, '請購已送出，等執行長核准').then(function () {
-    qPh = []; prRepair = null; ['pqItem', 'pqEst', 'pqNote', 'pqReason'].forEach(function (i) { if ($(i)) $(i).value = ''; }); cashRender();
+    qPh = []; prRepair = null; prSign = null; ['pqItem', 'pqEst', 'pqNote', 'pqReason'].forEach(function (i) { if ($(i)) $(i).value = ''; }); cashRender();
   }).catch(function () {});
 }
 function cashAdd() {
