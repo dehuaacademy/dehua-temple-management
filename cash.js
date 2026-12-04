@@ -2,7 +2,8 @@
 // 組員：回報 →「財務」；組長：管理 →「財務」；管理者、前賢、執行長、財務：上方「財務」分頁
 var CASH = null, CASH_HOST = '', cashWho = '', cashArm = '', cashType = '', cashMonth = '', cashSeg = 'book';
 var cashPr = '', prRepair = null, prSign = null;     // 記帳時預選的請購單；開請購單時對應的報修單 {id, loc}；v7.6 依簽呈開請購 {id, subject, est, ent}
-var cashPh = [], qPh = [];
+var cashPh = [], qPh = [], clPh = [], cpPh = [], crPh = [];   // v7.7 請款單據、匯款單、補收據
+var clMethod = '', clFinal = true, clFrom = true;
 var cashEnt = '';                     // 月報篩選主體（空白＝全部）            // 收據照片、報價照片（已壓縮的 dataURL）
 
 function cashOpen(host) { CASH_HOST = host; cashRender(); cashLoad(); }
@@ -37,17 +38,17 @@ function cashRender() {
 }
 // 正在填表時不要自動重畫
 function cashTyping() {
-  return cashPh.length || qPh.length || ['cxAmt', 'cxNote', 'cfAmt', 'cfNote', 'caNote', 'pqItem', 'pqEst', 'pqNote', 'pqReason'].some(function (id) { return $(id) && $(id).value; });
+  return cashPh.length || qPh.length || clPh.length || cpPh.length || crPh.length || ['cxAmt', 'cxNote', 'cfAmt', 'cfNote', 'caNote', 'pqItem', 'pqEst', 'pqNote', 'pqReason', 'clAmt', 'clNote', 'pmAmt', 'pmNote', 'cpNote'].some(function (id) { return $(id) && $(id).value; });
 }
 
 function nt(n) { return 'NT$ ' + String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ','); }
 function nn(n) { return String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ','); }
-var CASH_TAG = { '待核准': 'mid', '已核准': 'mid', '待核對': 'mid', '待還款': 'mid', '已核對': 'ok', '已入帳': 'ok', '已付款': 'ok', '已採購': 'ok', '退回': 'bad', '作廢': 'bad' };
+var CASH_TAG = { '待核准': 'mid', '已核准': 'mid', '待核對': 'mid', '待還款': 'mid', '待付款': 'mid', '待收據': 'mid', '轉請款': 'mid', '已核對': 'ok', '已入帳': 'ok', '已付款': 'ok', '已採購': 'ok', '已轉請款': 'dim', '退回': 'bad', '作廢': 'bad' };
 var TYPE_LABEL = { '支出': '零用金支出', '代墊': '代墊', '直付': '財務直付', '撥入': '撥入', '繳回': '繳回' };
 function cashSpent(e) {
   if (e.type === '支出') return ['已核准', '待核對', '已核對'].indexOf(e.status) >= 0;
   if (e.type === '代墊') return ['待還款', '待核對', '已核對'].indexOf(e.status) >= 0;
-  if (e.type === '直付') return e.status === '已付款';
+  if (e.type === '直付') return ['已付款', '待收據', '待核對', '已核對'].indexOf(e.status) >= 0;   // 待付款還沒付，不算
   return false;
 }
 function cashBig(amount, cat) { return amount > CASH.limit && CASH.exempt.indexOf(cat) < 0; }
@@ -86,11 +87,13 @@ function cashHtml() {
 
   // 2. 待處理（只列我能處理的）
   var ptodo = C.preqs.filter(function (p) {
-    return (k.approve && p.status === '待核准') || (p.status === '已核准' && (p.by === me || k.spend || k.direct));
+    return (k.approve && (p.status === '待核准' || (p.status === '已核准' && (p.more || {}).status === '待核准'))) || (p.status === '已核准' && (p.by === me || k.spend));
   });
   var todo = C.rows.filter(function (e) {
-    return (k.check && e.status === '待核對') || (k.repay && e.type === '代墊' && e.status === '待還款');
+    return (k.check && e.status === '待核對') || (k.repay && e.type === '代墊' && e.status === '待還款') || (k.direct && e.type === '直付' && e.status === '待付款')
+      || (e.status === '待收據' && (e.by === me || k.check));
   });
+  TODO_IDS = {}; ptodo.concat(todo).forEach(function (x) { TODO_IDS[x.id] = 1; });   // 已經列在「待處理」的，下面清單不重複放按鈕
   if (ptodo.length || todo.length) {
     h += '<div class="card"><h3 class="ah">待處理（' + (ptodo.length + todo.length) + '）</h3>';
     ptodo.forEach(function (p) { h += preqItem(p, true); });
@@ -130,14 +133,23 @@ function preqHtml() {
   h += C.preqs.length ? C.preqs.slice(0, 50).map(function (p) { return preqItem(p, false); }).join('') : '<div class="empty">還沒有請購單</div>';
   return h + '</div>';
 }
+var TODO_IDS = {};
 function preqItem(p, act) {
   var k = CASH.caps, me = CASH.me.name, id = p.id, h = '<div class="rep citem">';
-  h += '<div><b>' + esc(p.item) + '</b> <span class="' + (CASH_TAG[p.status] || 'mid') + '">請購・' + esc(p.status) + '</span><span class="camt">' + nn(p.est) + '</span></div>'
+  var appr = p.appr || p.est, mo = p.more || {}, claimed = p.claimed || 0, draft = prDraft(p.id);
+  h += '<div><b>' + esc(p.item) + '</b> <span class="' + (CASH_TAG[p.status] || 'mid') + '">請購・' + esc(p.status) + '</span><span class="camt">' + nn(appr) + '</span></div>'
      + '<small class="cmeta">' + esc(p.created.slice(5, 10).replace('-', '/')) + '・' + esc(p.by) + '・' + esc(p.ent || '未指定') + '・' + esc(p.cat) + '・報價 ' + p.quotes.length + ' 家'
      + (p.apprBy ? '・' + (p.status === '退回' ? '退回' : '核准') + '：' + esc(p.apprBy) : '') + '</small>' + entOffTag(p);
   if (p.note) h += '<p>' + esc(p.note) + '</p>';
   if (p.reason) h += '<p class="crem">單一報價理由：' + esc(p.reason) + '</p>';
   if (p.remark) h += '<p class="crem">備註：' + esc(p.remark) + '</p>';
+  if (p.status === '已核准' || p.status === '已採購') h += '<div class="cprog"><span>核准 <b>' + nn(appr) + '</b>' + (appr !== p.est ? '（原報價 ' + nn(p.est) + '）' : '') + '</span><span>已請款 <b>' + nn(claimed) + '</b></span>'
+     + (p.status === '已核准' ? '<span>剩 <b>' + nn(appr - claimed) + '</b></span>' : '') + '</div>';
+  if (mo.status === '待核准') h += '<p class="warn">追加核准中：改為 ' + nn(mo.amt) + ' 元（' + esc(mo.note) + '）</p>';
+  else if (mo.status === '退回') h += '<p class="crem">追加 ' + nn(mo.amt) + ' 元被退回：' + esc(mo.note) + '</p>';
+  else if (mo.status === '已核准') h += '<p class="crem">已追加核准 ' + nn(mo.amt) + ' 元（' + esc(mo.note) + '）</p>';
+  if (draft && p.status === '已核准') h += '<p class="warn">有一筆請款等你選付款方式：' + nn(draft.est) + ' 元，收據 ' + draft.quotes.length + ' 張（原 ' + esc(draft.id) + '）</p>';
+  if (p.status === '轉請款') h += '<p class="crem">這張是請款（收據），已轉到對應的請購單處理</p>';
   if (p.repair) h += '<small class="cmeta">🔧 報修單 ' + esc(p.repair) + '</small>';
   if (p.quotes.length) h += '<div class="pl">' + p.quotes.map(thumbHtml).join('') + '</div>';
   var btn = [];
@@ -145,12 +157,74 @@ function preqItem(p, act) {
     btn.push('<button class="sb pri" onclick="cashOp(\'papprove\',\'' + id + '\')">核准</button>');
     btn.push('<button class="sb" onclick="cashAsk(\'preject\',\'' + id + '\')">退回</button>');
   }
-  if (act && p.status === '已核准' && (p.by === me || k.spend || k.direct)) btn.push('<button class="sb pri" onclick="cashUsePr(\'' + id + '\')">付款後記帳</button>');
-  if (!act && ((p.by === me && ['待核准', '已核准'].indexOf(p.status) >= 0) || (CASH.me.role === '管理者' && ['已採購', '作廢'].indexOf(p.status) < 0)))
+  if (act && k.approve && mo.status === '待核准') {
+    btn.push('<button class="sb pri" onclick="cashOp(\'pmok\',\'' + id + '\')">同意追加到 ' + nn(mo.amt) + '</button>');
+    btn.push('<button class="sb" onclick="cashAsk(\'pmno\',\'' + id + '\')">退回追加</button>');
+  }
+  var canClaim = p.status === '已核准' && (k.spend || k.advance || k.request || k.direct) && mo.status !== '待核准';
+  if (canClaim && (p.by === me || k.spend || k.check)) btn.push('<button class="sb pri" onclick="clOpen(\'' + id + '\')">請款／記帳</button>');
+  if (p.status === '已核准' && mo.status !== '待核准' && (p.by === me || k.repay || k.check)) btn.push('<button class="sb" onclick="cashAsk(\'pmore\',\'' + id + '\')">追加核准</button>');
+  if (((p.by === me && ['待核准', '已核准'].indexOf(p.status) >= 0) || (CASH.me.role === '管理者' && ['已採購', '作廢'].indexOf(p.status) < 0)))
     btn.push('<button class="sb" onclick="cashAsk(\'pvoid\',\'' + id + '\')">作廢</button>');
+  if (!act && TODO_IDS[id]) return h + '<small class="cmeta">↑ 在上方「待處理」</small></div>';
   if (btn.length) h += '<div class="pb">' + btn.join('') + '</div>';
-  h += reasonBox(id);
+  h += reasonBox(id) + claimBox(p) + moreBox(p);
   return h + '</div>';
+}
+// v7.7 轉請款：把當成請購開的請款（附收據），掛在對應的請購單上
+function prDraft(id) { return (CASH.preqs || []).filter(function (x) { return x.status === '轉請款' && String(x.remark || '').indexOf(id) >= 0; })[0]; }
+function clOpen(id) { cashArm = cashArm === 'claim:' + id ? '' : 'claim:' + id; clPh = []; clMethod = ''; clFinal = true; clFrom = true; cashRender(); }
+function clMethods() { var k = CASH.caps; return (k.spend ? ['零用金'] : []).concat(k.advance ? ['代墊'] : []).concat(k.request || k.direct ? ['財務直付'] : []); }
+function claimBox(p) {
+  if (cashArm !== 'claim:' + p.id) return '';
+  var appr = p.appr || p.est, left = appr - (p.claimed || 0), draft = prDraft(p.id), ms = clMethods();
+  var tip = { '零用金': '組長用零用金付', '代墊': '我先付，組長之後還', '財務直付': '請財務匯款給廠商' };
+  var amt = $('clAmt') ? $('clAmt').value : (draft && clFrom ? draft.est : '');
+  var h = '<div class="sform clform"><b>請款／記帳</b><small>核准 ' + nn(appr) + '，已請款 ' + nn(p.claimed || 0) + '，還可以請 ' + nn(left) + '</small>'
+    + '<label>付款方式</label><div class="seg">' + ms.map(function (m) { return '<button class="' + (clMethod === m ? 'on' : '') + '" onclick="clMethod=\'' + m + '\';cashRender()">' + m + '</button>'; }).join('') + '</div>'
+    + (clMethod ? '<small>' + tip[clMethod] + '</small>' : '<small>請先選付款方式</small>')
+    + '<input id="clAmt" type="number" inputmode="numeric" min="1" placeholder="實際金額（元）" value="' + esc(String(amt)) + '" oninput="clHint(' + left + ')">'
+    + '<div id="clHint" class="chint"></div>'
+    + (clMethod && clMethod !== '財務直付' ? '<input id="clDate" type="date" value="' + CASH.today + '" max="' + CASH.today + '">' : '')
+    + '<input id="clNote" maxlength="200" placeholder="說明（可空白，預設用品項）">';
+  if (draft) h += '<label class="vchk"><input type="checkbox" id="clFrom"' + (clFrom ? ' checked' : '') + ' onchange="clFrom=this.checked;cashRender()"> 用 ' + esc(draft.id) + ' 的收據（' + draft.quotes.length + ' 張）</label>';
+  if (!draft || !clFrom) h += '<label>發票、收據、請款單（可以之後再補）</label><div class="photos" id="clPhotos"></div><input type="file" id="clPick" accept="image/*" multiple class="hide">';
+  h += '<label class="vchk"><input type="checkbox" id="clFinal"' + (clFinal ? ' checked' : '') + ' onchange="clFinal=this.checked"> 這是最後一筆（請購結案）</label>'
+    + '<button class="big send" id="clBtn" onclick="clSend(\'' + p.id + '\',' + left + ')">' + (clMethod === '財務直付' ? '送出請款（通知財務付款）' : '送出') + '</button>'
+    + '<button class="sb" onclick="cashArm=\'\';cashRender()">取消</button></div>';
+  return h;
+}
+function clHint(left) {
+  if (!$('clAmt')) return;
+  var a = Number($('clAmt').value), el = $('clHint');
+  if (!(a > 0)) { el.textContent = ''; el.className = 'chint'; return; }
+  if (a > left) { el.textContent = '超過核准 ' + nn(a - left) + ' 元，請先按「追加核准」'; el.className = 'chint bad'; }
+  else { el.textContent = a < left ? '比可請款金額少 ' + nn(left - a) + ' ✓' : '剛好用完核准金額 ✓'; el.className = 'chint ok'; }
+  if ($('clBtn')) $('clBtn').disabled = a > left;
+}
+function clSend(id, left) {
+  var draft = prDraft(id), x = { op: 'claim', pr: id, method: clMethod, amount: Number($('clAmt').value), note: $('clNote').value.trim(),
+    date: $('clDate') ? $('clDate').value : '', final: $('clFinal').checked, photos: draft && clFrom ? [] : clPh, from: draft && clFrom ? draft.id : '' };
+  if (!x.method) { toast('⚠️ 請選付款方式'); return; }
+  if (!(x.amount > 0)) { toast('⚠️ 請填實際金額'); return; }
+  if (x.amount > left) { toast('⚠️ 超過核准金額，請先追加核准'); return; }
+  if (!x.photos.length && !x.from && !confirm('還沒有收據，之後可以在這筆按「補收據」。確定送出？')) return;
+  cashSend(x, function (r) { return r.status === '待付款' ? '已請款，已通知財務付款' : '已登記（' + r.status + '）'; })
+    .then(function () { clPh = []; cashArm = ''; cashRender(); }).catch(function () {});
+}
+function moreBox(p) {
+  if (cashArm !== 'pmore:' + p.id) return '';
+  var appr = p.appr || p.est;
+  return '<div class="sform"><b>追加核准</b><small>目前核准 ' + nn(appr) + ' 元；填追加後的總金額，執行長同意後才能請款</small>'
+    + '<input id="pmAmt" type="number" inputmode="numeric" min="' + (appr + 1) + '" placeholder="追加後總金額（元）">'
+    + '<input id="pmNote" maxlength="200" placeholder="為什麼要多花（例如多一個零件、運費）">'
+    + '<button class="sb pri" onclick="pmSend(\'' + p.id + '\',' + appr + ')">送出追加</button> <button class="sb" onclick="cashArm=\'\';cashRender()">取消</button></div>';
+}
+function pmSend(id, appr) {
+  var a = Number($('pmAmt').value), n = $('pmNote').value.trim();
+  if (!(a > appr)) { toast('⚠️ 追加後總金額要大於 ' + nn(appr)); return; }
+  if (!n) { toast('⚠️ 請填原因'); return; }
+  cashSend({ op: 'pmore', id: id, amount: a, note: n }, '已送執行長核准追加').catch(function () {});
 }
 function cashUsePr(id) { cashPr = id; cashSeg = 'book'; var p = prById(id); if (p && cashType !== '直付') cashType = CASH.caps.spend ? '支出' : '代墊'; cashRender(); }
 // 從報修單開請購（repair.js 呼叫）
@@ -163,14 +237,14 @@ function bookHtml() {
   if (types.length) {
     if (types.indexOf(cashType) < 0) cashType = types[0];
     var label = { '支出': '用零用金付', '代墊': '自己先付', '直付': '財務直付' };
-    var prs = C.preqs.filter(function (p) { return p.status === '已核准'; });
+    var prs = C.preqs.filter(function (p) { return p.status === '已核准' && (p.more || {}).status !== '待核准'; });
     var sel = prById(cashPr);
     h += '<div class="card"><h3 class="ah">記一筆</h3>';
     if (types.length > 1) h += '<div class="seg">' + types.map(function (t) {
       return '<button class="' + (t === cashType ? 'on' : '') + '" onclick="cashType=\'' + t + '\';cashRender()">' + label[t] + '</button>'; }).join('') + '</div>';
     else h += '<small>' + (cashType === '代墊' ? '自己先付的錢，組長之後用零用金還你' : '') + '</small>';
     h += '<select id="cxPr" onchange="cashPr=this.value;cashRender()"><option value="">不對應請購單（小額支出）</option>' + prs.map(function (p) {
-           return '<option value="' + p.id + '"' + (p.id === cashPr ? ' selected' : '') + '>請購：' + esc(p.item) + '（' + nn(p.est) + '）</option>'; }).join('') + '</select>'
+           return '<option value="' + p.id + '"' + (p.id === cashPr ? ' selected' : '') + '>請購：' + esc(p.item) + '（還可請 ' + nn((p.appr || p.est) - (p.claimed || 0)) + '）</option>'; }).join('') + '</select>'
        + '<div class="srow2"><select id="cxCat" onchange="entAuto(\'cxCat\',\'cxEnt\');cashHint()">' + catOpts(sel ? sel.cat : '') + '</select><select id="cxEnt">' + entOpts(sel ? sel.ent : '', '主體') + '</select></div>'
        + '<input id="cxDate" type="date" value="' + C.today + '" max="' + C.today + '">'
        + '<input id="cxAmt" type="number" inputmode="numeric" min="1" placeholder="實際金額（元）" oninput="cashHint()">'
@@ -235,8 +309,10 @@ function cashItem(e, act) {
      + '<small class="cmeta"><span class="cent">' + esc(e.ent || '未指定') + '</span>' + esc(e.date.slice(5).replace('-', '/')) + '・' + esc(e.by) + '・' + esc(TYPE_LABEL[e.type] || e.type)
      + (e.checkBy ? '・核對：' + esc(e.checkBy) : '') + (e.repaidAt ? '・已還款' : '') + '</small>' + entOffTag(e);
   if (e.note) h += '<p>' + esc(e.note) + '</p>';
-  if (e.pr) h += '<small class="cmeta">📝 請購 ' + (pr ? esc(pr.item) + '（預估 ' + nn(pr.est) + (e.amount > pr.est ? '，⚠️ 超過' : '') + '）' : esc(e.pr)) + '</small>';
+  if (e.pr) h += '<small class="cmeta">📝 請購 ' + (pr ? esc(pr.item) + '（核准 ' + nn(pr.appr || pr.est) + '）' : esc(e.pr)) + (e.final ? '・最後一筆' : '') + '</small>';
   if (e.remark) h += '<p class="crem">備註：' + esc(e.remark) + '</p>';
+  if (e.payBy) h += '<small class="cmeta">🏦 ' + esc(e.payBy) + ' 已付款 ' + esc(String(e.payAt).slice(5, 16).replace('-', '/')) + '</small>';
+  if (e.payPhotos && e.payPhotos.length) h += '<small class="cmeta">匯款單</small><div class="pl">' + e.payPhotos.map(thumbHtml).join('') + '</div>';
   if (e.photos.length) h += '<div class="pl">' + e.photos.map(thumbHtml).join('') + '</div>';
   else if (['支出', '代墊', '直付'].indexOf(e.type) >= 0 && e.status !== '作廢') h += '<small class="mid">沒有收據照片</small>';
 
@@ -244,20 +320,43 @@ function cashItem(e, act) {
   if (act) {
     if (k.check && e.status === '待核對') btn.push('<select id="ce' + id + '" class="csel">' + entOpts(e.ent, e.ent ? '' : '主體') + '</select><button class="sb pri" onclick="cashCheck(\'' + id + '\')">核對無誤</button>');
     if (k.repay && e.type === '代墊' && e.status === '待還款') btn.push('<button class="sb pri" onclick="cashConfirm(\'repay\',\'' + id + '\',this)">已還 ' + esc(e.by) + ' ' + nn(e.amount) + ' 元</button>');
-  } else {
-    var canVoid = (e.by === me && ['待核准', '已核准', '待核對', '待還款', '已入帳', '已付款'].indexOf(e.status) >= 0) || (CASH.me.role === '管理者' && ['已核對', '作廢'].indexOf(e.status) < 0);
-    if (canVoid) btn.push('<button class="sb" onclick="cashAsk(\'void\',\'' + id + '\')">作廢</button>');
-    if (k.check && e.status !== '作廢') CASH.ents.forEach(function (x) { if (x !== e.ent) btn.push('<button class="sb" onclick="cashEntSet(\'' + id + '\',\'' + x + '\')">改為' + x + '</button>'); });
+    if (k.direct && e.type === '直付' && e.status === '待付款') btn.push('<button class="sb pri" onclick="cpOpen(\'' + id + '\')">已付款</button>');
   }
+  {
+    var canVoid = (e.by === me && ['待核准', '已核准', '待核對', '待還款', '已入帳', '已付款', '待付款', '待收據'].indexOf(e.status) >= 0) || (CASH.me.role === '管理者' && ['已核對', '作廢'].indexOf(e.status) < 0);
+    if (canVoid) btn.push('<button class="sb" onclick="cashAsk(\'void\',\'' + id + '\')">作廢</button>');
+    if (!act && k.check && e.status !== '作廢') CASH.ents.forEach(function (x) { if (x !== e.ent) btn.push('<button class="sb" onclick="cashEntSet(\'' + id + '\',\'' + x + '\')">改為' + x + '</button>'); });
+  }
+  if (['支出', '代墊', '直付'].indexOf(e.type) >= 0 && e.status !== '作廢' && e.photos.length < MAX_PHOTOS && (e.by === me || k.repay || k.check))
+    btn.push('<button class="sb" onclick="crOpen(\'' + id + '\')">補收據</button>');
+  if (!act && TODO_IDS[id]) return h + '<small class="cmeta">↑ 在上方「待處理」</small></div>';
   if (btn.length) h += '<div class="pb">' + btn.join('') + '</div>';
-  h += reasonBox(id);
+  h += reasonBox(id) + payBox(e) + rcptBox(e);
   return h + '</div>';
 }
+// v7.7 財務付款、補收據
+function cpOpen(id) { cashArm = cashArm === 'cpay:' + id ? '' : 'cpay:' + id; cpPh = []; cashRender(); }
+function crOpen(id) { cashArm = cashArm === 'crc:' + id ? '' : 'crc:' + id; crPh = []; cashRender(); }
+function payBox(e) {
+  if (cashArm !== 'cpay:' + e.id) return '';
+  return '<div class="sform"><b>已付款 ' + nn(e.amount) + ' 元</b><small>金額照請款，不能改；實際匯款不一樣（例如匯費）請寫在說明</small>'
+    + '<label>匯款單（可不附）</label><div class="photos" id="cpPhotos"></div><input type="file" id="cpPick" accept="image/*" multiple class="hide">'
+    + '<input id="cpNote" maxlength="200" placeholder="說明（可空白）">'
+    + '<button class="sb pri" onclick="cpSend(\'' + e.id + '\')">確定已付款</button> <button class="sb" onclick="cashArm=\'\';cashRender()">取消</button></div>';
+}
+function cpSend(id) { cashSend({ op: 'cpay', id: id, photos: cpPh, note: $('cpNote').value.trim() }, function (r) { return '已付款（' + r.status + '）'; }).then(function () { cpPh = []; }).catch(function () {}); }
+function rcptBox(e) {
+  if (cashArm !== 'crc:' + e.id) return '';
+  return '<div class="sform"><b>補收據</b><small>已經有 ' + e.photos.length + ' 張，最多 ' + MAX_PHOTOS + ' 張</small>'
+    + '<div class="photos" id="crPhotos"></div><input type="file" id="crPick" accept="image/*" multiple class="hide">'
+    + '<button class="sb pri" onclick="crSend(\'' + e.id + '\')">上傳</button> <button class="sb" onclick="cashArm=\'\';cashRender()">取消</button></div>';
+}
+function crSend(id) { if (!crPh.length) { toast('⚠️ 請拍收據'); return; } cashSend({ op: 'creceipt', id: id, photos: crPh }, '已補收據').then(function () { crPh = []; }).catch(function () {}); }
 // 退回、作廢要填原因
 function reasonBox(id) {
-  var m = cashArm.match(/^(void|preject|pvoid):(.+)$/);
+  var m = cashArm.match(/^(void|preject|pvoid|pmno):(.+)$/);
   if (!m || m[2] !== id) return '';
-  var op = m[1], word = op === 'preject' ? '退回' : '作廢';
+  var op = m[1], word = op === 'preject' || op === 'pmno' ? '退回' : '作廢';
   return '<div class="sform"><input id="caNote" maxlength="200" placeholder="' + word + '原因">'
        + '<button class="sb warn" onclick="cashOp(\'' + op + '\',\'' + id + '\')">確定' + word + '</button> <button class="sb" onclick="cashArm=\'\';cashRender()">取消</button></div>';
 }
@@ -285,8 +384,8 @@ function cashSend(body, okText) {
 }
 function cashOp(op, id) {
   var note = $('caNote') ? $('caNote').value.trim() : '';
-  if (['preject', 'void', 'pvoid'].indexOf(op) >= 0 && !note) { toast('⚠️ 請填原因'); return; }
-  var ok = { papprove: '請購已核准', preject: '請購已退回', pvoid: '請購已作廢', check: '已核對', repay: '已登記還款', void: '已作廢' }[op];
+  if (['preject', 'void', 'pvoid', 'pmno'].indexOf(op) >= 0 && !note) { toast('⚠️ 請填原因'); return; }
+  var ok = { papprove: '請購已核准', preject: '請購已退回', pvoid: '請購已作廢', check: '已核對', repay: '已登記還款', void: '已作廢', pmok: '已同意追加', pmno: '已退回追加' }[op];
   cashSend({ op: op, id: id, note: note }, ok).catch(function () {});
 }
 function cashCheck(id) {
@@ -329,8 +428,9 @@ function cashFund() {
 }
 
 // 照片：沿用回報的壓縮方式
-var PH_BOX = { cxPhotos: ['cxPick', '拍收據'], pqPhotos: ['pqPick', '拍報價'] };
-function phArr(box) { return box === 'cxPhotos' ? cashPh : qPh; }
+var PH_BOX = { cxPhotos: ['cxPick', '拍收據'], pqPhotos: ['pqPick', '拍報價'], clPhotos: ['clPick', '拍收據'], cpPhotos: ['cpPick', '拍匯款單'], crPhotos: ['crPick', '拍收據'] };
+var PH_ARR = { cxPhotos: function () { return cashPh; }, pqPhotos: function () { return qPh; }, clPhotos: function () { return clPh; }, cpPhotos: function () { return cpPh; }, crPhotos: function () { return crPh; } };
+function phArr(box) { return PH_ARR[box](); }
 function renderCashPh() {
   Object.keys(PH_BOX).forEach(function (box) {
     if (!$(box)) return;
@@ -342,7 +442,7 @@ function renderCashPh() {
 }
 function cashPhDel(box, i) { phArr(box).splice(i, 1); renderCashPh(); }
 document.addEventListener('change', function (e) {
-  var box = pickIs(e, 'cxPick') ? 'cxPhotos' : pickIs(e, 'pqPick') ? 'pqPhotos' : '';
+  var box = Object.keys(PH_BOX).filter(function (b) { return pickIs(e, PH_BOX[b][0]); })[0] || '';
   if (!box) return;
   var arr = phArr(box), files = Array.prototype.slice.call(e.target.files, 0, MAX_PHOTOS - arr.length);
   e.target.value = '';

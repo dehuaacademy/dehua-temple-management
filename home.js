@@ -87,10 +87,10 @@ function homeStaff(r) {
     if (c.preq) rows += todoRow('請購等執行長核准', c.preq, "goPreq()");
     rows += signRows(t.sign, true);
     h += '<div class="card todo"><h3>要處理的事</h3>' + (rows || '<div class="tnone">目前沒有待處理的事 ✓</div>') + '</div>';
-  } else if ((t.cash && (t.cash.adv || t.cash.preq)) || (t.sign && t.sign.mine)) {
+  } else if ((t.cash && (t.cash.adv || t.cash.preq || t.cash.norc)) || (t.sign && t.sign.mine)) {
     h += '<div class="card todo"><h3>你的財務與簽呈</h3>'
        + (t.cash && t.cash.adv ? todoRow('代墊等組長還款', t.cash.adv, 'goBook()', nn0(t.cash.advAmt) + ' 元') : '')
-       + (t.cash && t.cash.preq ? todoRow('請購等核准', t.cash.preq, 'goPreq()') : '') + signRows(t.sign, true) + '</div>';
+       + (t.cash && t.cash.preq ? todoRow('請購等核准', t.cash.preq, 'goPreq()') : '') + (t.cash && t.cash.norc ? todoRow('要補收據', t.cash.norc, 'goBook()') : '') + signRows(t.sign, true) + '</div>';
   }
   $('homeTodo').innerHTML = h;
   $('homeStay').innerHTML = stayCard(r.stayToday);
@@ -223,7 +223,7 @@ function adHome() {
        + (c.check ? '<div class="hl"><span>德化宮 ' + (ce['德化宮'] || 0) + ' 筆・基金會 ' + (ce['基金會'] || 0) + ' 筆</span></div>' : '<div class="hl"><span>目前沒有待核對的帳 ✓</span></div>')
        + (c.off ? '<div class="hl gold"><span>' + c.off + ' 筆主體與科目預設不同</span></div>' : '')
        + (c.check ? '<button class="hb" onclick="goCash(\'month\')">開始核對</button>' : '') + '</div>';
-    var sr = signRows(t.sign, false);
+    var sr = (c.pay ? todoRow('待付款（財務直付）', c.pay, "goCash('book')", nn0(c.payAmt) + ' 元') : '') + (c.norc ? todoRow('付款了、還沒收據', c.norc, "goCash('month')") : '') + signRows(t.sign, false);
     if (sr) h += '<div class="card todo"><h3>要處理的事</h3>' + sr + '</div>';
     h += '<div class="tiles t2">' + tile('doc', '請購', "goCash('preq')") + tile('sign', '簽呈', 'goSign()', (t.sign || {}).cosign)
        + tile('plus', '撥入／直付', "goCash('book')") + tile('chart', '月報', "goCash('month')") + '</div>';

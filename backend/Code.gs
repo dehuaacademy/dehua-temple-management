@@ -23,7 +23,7 @@
  * 每天早上自動檢查未來 7 天，有哪天沒人排班就推播提醒（觸發器由 setup() 建立）。
  */
 
-var VERSION = '7.6';          // 每次更新遞增；更新器用 ?action=ping 確認新版已上線
+var VERSION = '7.7';          // 每次更新遞增；更新器用 ?action=ping 確認新版已上線
 
 var CONFIG = {
   TEMPLE_LAT: 23.783748,      // 發一靈隱德化宮
@@ -60,8 +60,8 @@ var SHEETS = {
   chkLog:   { name: '檢核紀錄', header: ['日期', '區塊', '項目', '值', '人員', '時間'] },
   devices:  { name: '推播裝置', header: ['Token', '姓名', '角色', '裝置', '登記時間', '最後更新', '狀態'] },
   news:     { name: '公告',     header: ['時間', '發布者', '標題', '內容', '送達手機數'] },
-  cash:     { name: '零用金',   header: ['編號', '建立時間', '日期', '類型', '金額', '科目', '說明', '經手人', '收據1', '收據2', '收據3', '狀態', '核准金額', '核准人', '核准時間', '核對人', '核對時間', '還款時間', '備註', '請購單號', '主體'] },
-  preq:     { name: '請購',     header: ['編號', '建立時間', '申請人', '品項', '說明', '預估金額', '科目', '報價1', '報價2', '報價3', '單一報價理由', '報修單號', '狀態', '核准人', '核准時間', '備註', '記帳編號', '主體'] },
+  cash:     { name: '零用金',   header: ['編號', '建立時間', '日期', '類型', '金額', '科目', '說明', '經手人', '收據1', '收據2', '收據3', '狀態', '核准金額', '核准人', '核准時間', '核對人', '核對時間', '還款時間', '備註', '請購單號', '主體', '最後一筆', '付款人', '付款時間', '匯款單'] },
+  preq:     { name: '請購',     header: ['編號', '建立時間', '申請人', '品項', '說明', '預估金額', '科目', '報價1', '報價2', '報價3', '單一報價理由', '報修單號', '狀態', '核准人', '核准時間', '備註', '記帳編號', '主體', '核准金額', '追加金額', '追加原因', '追加狀態', '追加核准人', '追加時間'] },
   locs:     { name: '報修地點', header: ['大項', '小區域'] },
   fest:     { name: '節日',     header: ['日期', '農曆', '節日', '類型', '禮節', '備註'] },
   duty:     { name: '輪值',     header: ['起日', '迄日', '區域', '備註'] },
@@ -1033,14 +1033,18 @@ function todo_(me, today, extra) {
     ENTITIES.forEach(function (k) { by[k] = 0; });
     pend.forEach(function (e) { by[e.ent || '未指定'] = (by[e.ent || '未指定'] || 0) + 1; });
     var adv = rows.filter(function (e) { return e.type === '代墊' && e.status === '待還款' && (caps.all || e.by === me.name); });
-    var wait = pr.filter(function (p) { return p.status === '待核准'; });
+    var wait = pr.filter(function (p) { return p.status === '待核准' || (p.status === '已核准' && p.more.status === '待核准'); });
+    var topay = rows.filter(function (e) { return e.type === '直付' && e.status === '待付款'; });
+    var norc = rows.filter(function (e) { return e.status === '待收據' && (caps.all || e.by === me.name); });
     t.cash = {
       check: caps.all ? pend.length : 0, checkEnt: caps.all ? by : {},
       off: caps.all ? pend.filter(function (e) { var d = entOfCat_(e.cat); return d && e.ent && e.ent !== d; }).length : 0,
       noPhoto: caps.all ? pend.filter(function (e) { return !e.photos.length; }).length : 0,
       adv: adv.length, advAmt: adv.reduce(function (a, e) { return a + e.amount; }, 0),
       preq: caps.all ? wait.length : wait.filter(function (p) { return p.by === me.name; }).length,
-      preqList: caps.approve || role === '管理者' ? wait.slice(-3).reverse().map(function (p) { return { item: p.item, ent: p.ent, est: p.est }; }) : [],
+      preqList: caps.approve || role === '管理者' ? wait.slice(-3).reverse().map(function (p) { return { item: (p.status === '已核准' ? '追加｜' : '') + p.item, ent: p.ent, est: p.status === '已核准' ? p.more.amt : p.est }; }) : [],
+      pay: caps.direct ? topay.length : 0, payAmt: caps.direct ? topay.reduce(function (a, e) { return a + e.amount; }, 0) : 0,
+      norc: norc.length,
       bal: caps.all ? cd.bal : null, quota: caps.all ? c.cashQuota : null
     };
   } catch (e) {}
@@ -1224,7 +1228,7 @@ function push_(b) {
 // 帳本狀態：支出 待核對 → 已核對；代墊 待還款 →（組長還款）→ 待核對 → 已核對；直付 已付款；撥入／繳回 已入帳；作廢不計入
 // 組長手上餘額 ＝ 撥入 − 繳回 − 支出（待核對／已核對）− 代墊（待核對／已核對，即已還款）
 // （v5.9 舊流程的「待核准／已核准」帳本列仍照舊計算，新版不再產生）
-var CASH_COLS = 21;
+var CASH_COLS = 25;
 // v6.5 起零用金分「德化宮」「基金會」兩個主體，各自有固定額度；現金＋待補憑證＝額度
 // 主體預設依科目帶（設定「德化宮科目」「基金會科目」），交通、雜支等要自己選；有預設的只有財務能改（v6.7）
 var ENTITIES = ['德化宮', '基金會'];
@@ -1254,17 +1258,19 @@ function cashRows_() {
   return sh.getRange(2, 1, n, CASH_COLS).getDisplayValues().map(function (r, i) {
     return { row: i + 2, id: r[0], created: r[1], date: normDate_(r[2]), type: r[3], amount: num_(r[4]),
              cat: r[5], note: r[6], by: r[7], photos: phs_([r[8], r[9], r[10]]), status: r[11],
-             apprAmt: r[12], apprBy: r[13], apprAt: r[14], checkBy: r[15], checkAt: r[16], repaidAt: r[17], remark: r[18], pr: r[19], ent: r[20] || entOfCat_(r[5]) };
+             apprAmt: r[12], apprBy: r[13], apprAt: r[14], checkBy: r[15], checkAt: r[16], repaidAt: r[17], remark: r[18], pr: r[19], ent: r[20] || entOfCat_(r[5]),
+             final: r[21] === '是', payBy: r[22], payAt: r[23], payPhotos: phs_([r[24]]) };
   }).filter(function (x) { return x.id; });
 }
-var PREQ_COLS = 18;
+var PREQ_COLS = 24;
 function preqRows_() {
   var sh = sheet_('preq'), n = sh.getLastRow() - 1;
   if (n < 1) return [];
   return sh.getRange(2, 1, n, PREQ_COLS).getDisplayValues().map(function (r, i) {
     return { row: i + 2, id: r[0], created: r[1], by: r[2], item: r[3], note: r[4], est: num_(r[5]), cat: r[6],
              quotes: phs_([r[7], r[8], r[9]]), reason: r[10], repair: r[11], status: r[12],
-             apprBy: r[13], apprAt: r[14], remark: r[15], cash: r[16], ent: r[17] || entOfCat_(r[6]) };
+             apprBy: r[13], apprAt: r[14], remark: r[15], cash: r[16], ent: r[17] || entOfCat_(r[6]),
+             appr: num_(r[18]) || num_(r[5]), more: { amt: num_(r[19]), note: r[20], status: r[21], by: r[22], at: r[23] } };
   }).filter(function (x) { return x.id; });
 }
 function cashDelta_(e) {
@@ -1275,8 +1281,9 @@ function cashDelta_(e) {
 }
 function cashData_() {
   return cache_(CK.cash, function () {
-    var all = cashRows_(), s = cashSum_(all);
-    return { balance: s.total, bal: s.bal, pend: s.pend, rows: all.slice(-300) };
+    var all = cashRows_(), s = cashSum_(all), prSum = {};
+    all.forEach(function (e) { if (e.pr && e.status !== '作廢' && e.status !== '退回') prSum[e.pr] = (prSum[e.pr] || 0) + e.amount; });
+    return { balance: s.total, bal: s.bal, pend: s.pend, prSum: prSum, rows: all.slice(-300) };
   });
 }
 // 各主體的現金、待核對金額
@@ -1345,7 +1352,7 @@ function cash_(b) {
   if (op === 'list') {
     var d = cashData_(), rows = d.rows.slice().reverse(), pr = preqData_().slice().reverse();
     if (!caps.all) rows = rows.filter(function (e) { return e.by === me.name; });   // v7.0：請購（含核准結果）大家都看得到，帳本仍只看自己的
-    rows.forEach(function (e) { delete e.row; }); pr.forEach(function (e) { delete e.row; });
+    rows.forEach(function (e) { delete e.row; }); pr.forEach(function (e) { delete e.row; e.claimed = d.prSum[e.id] || 0; });
     return { me: { name: me.name, role: me.role }, caps: caps, balance: caps.all ? d.balance : null, low: c.cashLow,
              bal: caps.all ? d.bal : null, pend: caps.all ? d.pend : null, quota: c.cashQuota, ents: ENTITIES, entCats: c.entCats,
              limit: c.cashLimit, exempt: c.cashExempt, cats: c.cashCats, today: day_(0), rows: rows, preqs: pr };
@@ -1416,11 +1423,37 @@ function preqWrite_(b, me, caps, c, stamp) {
     if (op === 'preject' && !note) throw new Error('請填退回原因');
     var st = op === 'papprove' ? '已核准' : '退回';
     sh.getRange(p.row, 13, 1, 3).setValues([[st, me.name, stamp]]);
+    if (st === '已核准') ensureHeader_('preq').getRange(p.row, 19).setValue(p.est);
     if (note) sh.getRange(p.row, 16).setValue(note);
     log_(me.name, st === '已核准' ? '核准請購' : '退回請購', p.by + ' ' + p.item + ' ' + money_(p.est) + (note ? '（' + note + '）' : ''));
     cashNotify_((st === '已核准' ? '✅ 請購已核准：' : '❌ 請購退回：') + p.item + ' ' + money_(p.est) + ' 元',
-                st === '已核准' ? '可以採購了，付款後記帳時選這張請購單' : '原因：' + note, ['組長', '管理者'], [p.by]);
+                st === '已核准' ? '可以採購了；付款或請款時在這張請購單按「請款／記帳」' : '原因：' + note, ['組長', '管理者'], [p.by]);
     return { status: st };
+  }
+  // v7.7 追加核准：實際金額會超過核准金額時，先申請追加（新的核准總額），執行長同意後才能請款／記帳
+  if (op === 'pmore') {
+    if (!(p.by === me.name || caps.repay || caps.check)) throw new Error('只有申請人、組長可以申請追加');
+    if (p.status !== '已核准') throw new Error('這張請購單是「' + p.status + '」，不能追加');
+    if (p.more.status === '待核准') throw new Error('已經在等執行長核准追加了');
+    var amt = Math.round(Number(b.amount));
+    if (!(amt > p.appr && amt <= 10000000)) throw new Error('追加後的總金額要大於目前核准的 ' + money_(p.appr) + ' 元');
+    if (!note) throw new Error('請填追加原因');
+    ensureHeader_('preq').getRange(p.row, 20, 1, 5).setValues([[amt, note, '待核准', '', '']]);
+    log_(me.name, '申請追加', p.item + ' ' + money_(p.appr) + ' → ' + money_(amt) + '（' + note + '）');
+    cashNotify_('📝 追加核准：' + p.item + ' ' + money_(p.appr) + ' → ' + money_(amt) + ' 元', me.name + '：' + note, ['執行長', '管理者']);
+    return { status: '待核准' };
+  }
+  if (op === 'pmok' || op === 'pmno') {
+    if (!caps.approve) throw new Error('只有執行長可以核准追加');
+    if (p.more.status !== '待核准') throw new Error('這張沒有待核准的追加');
+    if (op === 'pmno' && !note) throw new Error('請填退回原因');
+    var ok = op === 'pmok', ps2 = ensureHeader_('preq');
+    ps2.getRange(p.row, 22, 1, 3).setValues([[ok ? '已核准' : '退回', me.name, stamp]]);
+    if (ok) ps2.getRange(p.row, 19).setValue(p.more.amt);
+    if (!ok) ps2.getRange(p.row, 21).setValue(p.more.note + '｜退回：' + note);
+    log_(me.name, ok ? '核准追加' : '退回追加', p.item + ' ' + money_(p.appr) + ' → ' + money_(p.more.amt) + (note ? '（' + note + '）' : ''));
+    cashNotify_((ok ? '✅ 追加已核准：' : '❌ 追加退回：') + p.item, ok ? '核准金額改為 ' + money_(p.more.amt) + ' 元，可以請款／記帳' : '原因：' + note + '；仍以 ' + money_(p.appr) + ' 元為上限', ['組長'], [p.by]);
+    return { status: ok ? '已核准' : '退回' };
   }
   if (op === 'pvoid') {
     var mine = p.by === me.name && ['待核准', '已核准'].indexOf(p.status) >= 0;
@@ -1438,6 +1471,7 @@ function preqWrite_(b, me, caps, c, stamp) {
 // ---- 帳本 ----
 function cashWrite_(b, me, caps, c, sh, now, stamp) {
   var op = b.op, note = String(b.note || '').trim().slice(0, 200);
+  if (op === 'claim') return claimWrite_(b, me, caps, c, sh, stamp, note);
   if (op === 'add') {
     var type = b.type, amount = Math.round(Number(b.amount));
     if (!(amount > 0 && amount <= 10000000)) throw new Error('請填金額');
@@ -1460,6 +1494,7 @@ function cashWrite_(b, me, caps, c, sh, now, stamp) {
         pr = preqRows_().filter(function (x) { return x.id === prId; })[0];
         if (!pr) throw new Error('找不到請購單 ' + prId);
         if (pr.status !== '已核准') throw new Error('請購單「' + pr.item + '」目前是' + pr.status + '，不能記帳');
+        prCheck_(pr, amount);
       } else if (type !== '直付' && cashBig_(amount, cat)) {
         throw new Error('超過 ' + money_(c.cashLimit) + ' 元要先開請購單，執行長核准後，記帳時選那張請購單');
       }
@@ -1469,12 +1504,8 @@ function cashWrite_(b, me, caps, c, sh, now, stamp) {
     } else throw new Error('類型錯誤');
     var links = savePhotos_(photos, me.name, '收據');
     var id = newId_('C', cashRows_());
-    sh.appendRow([id, stamp, "'" + date, type, amount, cat, note, me.name, links[0], links[1], links[2], status, '', '', '', '', '', '', '', prId, ent]);
-    if (pr) {
-      var ps = sheet_('preq');
-      ps.getRange(pr.row, 13).setValue('已採購');
-      ps.getRange(pr.row, 17).setValue(id);
-    }
+    sh.appendRow([id, stamp, "'" + date, type, amount, cat, note, me.name, links[0], links[1], links[2], status, '', '', '', '', '', '', '', prId, ent, pr ? '是' : '', '', '', '']);
+    if (pr) prLink_(pr, id, true);
     log_(me.name, '財務' + type, ent + ' ' + money_(amount) + ' ' + cat + ' ' + note + '（' + status + '）' + (prId ? ' 請購 ' + prId : ''));
     var t = money_(amount) + ' 元', over = pr && amount > pr.est ? '\n⚠️ 超過請購預估 ' + money_(pr.est) + ' 元' : '';
     if (type === '撥入') cashNotify_('💰 ' + ent + '零用金撥入 ' + t, me.name + (note ? '：' + note : ''), ['組長', '管理者']);
@@ -1487,6 +1518,35 @@ function cashWrite_(b, me, caps, c, sh, now, stamp) {
   var e = cashRows_().filter(function (x) { return x.id === String(b.id || ''); })[0];
   if (!e) throw new Error('找不到這筆紀錄，請重新整理');
   var amt = money_(e.amount) + ' 元';
+  // v7.7 財務直付的請款：財務付款後按「已付款」，附匯款單
+  if (op === 'cpay') {
+    if (!caps.direct) throw new Error('只有財務可以登記付款');
+    if (e.type !== '直付' || e.status !== '待付款') throw new Error('這筆不是待付款的請款');
+    var pl = savePhotos_(Array.isArray(b.photos) ? b.photos : [], me.name, '匯款單').filter(String);
+    var st2 = e.photos.length ? '待核對' : '待收據';
+    sh.getRange(e.row, 3).setValue("'" + day_(0));
+    sh.getRange(e.row, 12).setValue(st2);
+    sh.getRange(e.row, 23, 1, 3).setValues([[me.name, stamp, pl.join('\n')]]);
+    if (note) sh.getRange(e.row, 19).setValue(note);
+    log_(me.name, '財務付款', e.by + ' ' + amt + ' ' + e.note + (note ? '（' + note + '）' : ''));
+    cashNotify_('🏦 財務已付款 ' + amt, e.note + (st2 === '待收據' ? '\n請收到發票／收據後在這筆按「補收據」' : ''), ['組長'], [e.by]);
+    return { status: st2 };
+  }
+  // v7.7 補收據：登記人、組長、財務（管理者）都可以補
+  if (op === 'creceipt') {
+    if (!(e.by === me.name || caps.repay || caps.check)) throw new Error('只有登記的人、組長、財務可以補收據');
+    if (e.status === '作廢') throw new Error('作廢的紀錄不用補收據');
+    var add = Array.isArray(b.photos) ? b.photos : [];
+    if (!add.length) throw new Error('請拍收據');
+    if (e.photos.length + add.length > CONFIG.MAX_PHOTOS) throw new Error('收據最多 ' + CONFIG.MAX_PHOTOS + ' 張（已經有 ' + e.photos.length + ' 張）');
+    var nl = savePhotos_(add, me.name, '收據').filter(String).join('\n').split('\n');
+    sh.getRange(e.row, 9, 1, 3).setValues([phPack_(e.photos.concat(nl))]);
+    var st3 = e.status === '待收據' ? '待核對' : e.status;
+    if (st3 !== e.status) sh.getRange(e.row, 12).setValue(st3);
+    log_(me.name, '補收據', e.by + ' ' + amt + ' ' + e.note + '（' + add.length + ' 張）');
+    cashNotify_('🧾 已補收據：' + e.note + ' ' + amt, me.name + ' 補了 ' + add.length + ' 張', ['財務']);
+    return { status: st3 };
+  }
   if (op === 'repay') {
     if (!caps.repay) throw new Error('只有組長可以登記還款');
     if (e.type !== '代墊' || e.status !== '待還款') throw new Error('這筆不是待還款的代墊');
@@ -1518,15 +1578,19 @@ function cashWrite_(b, me, caps, c, sh, now, stamp) {
     return { status: e.status, ent: b.ent };
   }
   if (op === 'void') {
-    var mine = e.by === me.name && ['待核准', '已核准', '待核對', '待還款', '已入帳', '已付款'].indexOf(e.status) >= 0;
+    var mine = e.by === me.name && ['待核准', '已核准', '待核對', '待還款', '已入帳', '已付款', '待付款', '待收據'].indexOf(e.status) >= 0;
     var adm = me.role === '管理者' && ['已核對', '作廢'].indexOf(e.status) < 0;
     if (!mine && !adm) throw new Error(e.status === '已核對' ? '已核對的紀錄不能作廢' : '只有登記的人可以作廢');
     if (!note) throw new Error('請填作廢原因');
     sh.getRange(e.row, 12).setValue('作廢');
     sh.getRange(e.row, 19).setValue(note);
-    if (e.pr) {   // 請購單退回「已核准」，可以重新記帳
-      var p2 = preqRows_().filter(function (x) { return x.id === e.pr && x.cash === e.id; })[0];
-      if (p2) { sheet_('preq').getRange(p2.row, 13).setValue('已核准'); sheet_('preq').getRange(p2.row, 17).setValue(''); }
+    if (e.pr) {   // 請購單拿掉這筆；是最後一筆（或舊版單筆）的話退回「已核准」，可以重新請款／記帳
+      var p2 = preqRows_().filter(function (x) { return x.id === e.pr; })[0];
+      if (p2) {
+        var ids = String(p2.cash || '').split(/[,，\s]+/).filter(function (x) { return x && x !== e.id; });
+        sheet_('preq').getRange(p2.row, 17).setValue(ids.join(','));
+        if (p2.status === '已採購' && (e.final || p2.cash === e.id)) sheet_('preq').getRange(p2.row, 13).setValue('已核准');
+      }
     }
     log_(me.name, '作廢帳目', e.by + ' ' + e.type + ' ' + amt + '（' + note + '）');
     return { status: '作廢' };
@@ -2002,4 +2066,56 @@ function sign_(b) {
     }
     throw new Error('未知的簽呈操作');
   } finally { lock.releaseLock(); }
+}
+
+
+// ===== v7.7 請款：請購核准後，在請購單按「請款／記帳」 =====
+// 付款方式三選一：零用金（組長付，記支出）、代墊（自己先付，記代墊）、財務直付（變「待付款」，財務付款後按「已付款」）
+// 累計請款不能超過核准金額（含追加）；超過要先申請追加核准。可以分次請款，勾「最後一筆」請購才結案（已採購）
+function prCheck_(pr, amount) {
+  if (pr.more.status === '待核准') throw new Error('「' + pr.item + '」的追加核准還在等執行長，核准後再請款');
+  var used = cashData_().prSum[pr.id] || 0;
+  if (used + amount > pr.appr) throw new Error('超過核准金額：核准 ' + money_(pr.appr) + ' 元，已請款 ' + money_(used) + ' 元，這筆 ' + money_(amount) + ' 元。請先在請購單按「追加核准」');
+  return used;
+}
+function prLink_(pr, id, final) {
+  var ps = sheet_('preq'), ids = String(pr.cash || '').split(/[,，\s]+/).filter(String);
+  ids.push(id);
+  ps.getRange(pr.row, 17).setValue(ids.join(','));
+  if (final) ps.getRange(pr.row, 13).setValue('已採購');
+}
+var CLAIM_TYPE = { '零用金': '支出', '代墊': '代墊', '財務直付': '直付' };
+function claimWrite_(b, me, caps, c, sh, stamp, note) {
+  var pr = preqRows_().filter(function (x) { return x.id === String(b.pr || ''); })[0];
+  if (!pr) throw new Error('找不到請購單，請重新整理');
+  if (pr.status !== '已核准') throw new Error('請購單是「' + pr.status + '」，不能請款');
+  var method = String(b.method || ''), type = CLAIM_TYPE[method];
+  if (!type) throw new Error('請選付款方式');
+  if (type === '支出' && !caps.spend) throw new Error('零用金由組長付；自己先付的請選「代墊」');
+  if (type === '代墊' && !caps.advance) throw new Error('沒有權限登記代墊');
+  if (type === '直付' && !(caps.request || caps.direct)) throw new Error('沒有權限請款');
+  var amount = Math.round(Number(b.amount));
+  if (!(amount > 0 && amount <= 10000000)) throw new Error('請填實際金額');
+  var used = prCheck_(pr, amount);
+  var date = type === '直付' ? day_(0) : (normDate_(b.date) || day_(0));
+  if (date > day_(0)) throw new Error('日期不能是未來');
+  // 從「轉請款」的請購單帶收據照片（v7.7 上線時，把當成請購開的請款單轉過來）
+  var from = null, links;
+  if (b.from) {
+    from = preqRows_().filter(function (x) { return x.id === String(b.from); })[0];
+    if (!from || from.status !== '轉請款' || String(from.remark).indexOf(pr.id) < 0) throw new Error('找不到要轉過來的請款單');
+    links = phPack_(from.quotes);
+  } else links = savePhotos_(Array.isArray(b.photos) ? b.photos : [], me.name, '收據');
+  var final = !!b.final, status = type === '支出' ? '待核對' : type === '代墊' ? '待還款' : '待付款';
+  var id = newId_('C', cashRows_());
+  sh = ensureHeader_('cash');
+  sh.appendRow([id, stamp, "'" + date, type, amount, pr.cat, (note || pr.item).slice(0, 200), me.name, links[0], links[1], links[2], status, '', '', '', '', '', '', '', pr.id, pr.ent, final ? '是' : '', '', '', '']);
+  prLink_(pr, id, final);
+  if (from) { var ps = sheet_('preq'); ps.getRange(from.row, 13).setValue('已轉請款'); ps.getRange(from.row, 17).setValue(id); }
+  var left = pr.appr - used - amount;
+  log_(me.name, '請款', pr.item + ' ' + money_(amount) + ' 元（' + method + (final ? '，最後一筆' : '') + '）請購 ' + pr.id);
+  var t = money_(amount) + ' 元', info = '核准 ' + money_(pr.appr) + '、累計請款 ' + money_(used + amount) + (final ? '（結案）' : '');
+  if (type === '直付') cashNotify_('💳 待付款：' + pr.item + ' ' + t + '（' + pr.ent + '）', me.name + ' 請款・' + info + (links[0] ? '' : '\n還沒有收據'), ['財務'], []);
+  else cashNotify_('🧾 ' + me.name + ' ' + type + ' ' + t + '（' + pr.ent + '）', pr.item + '・' + info + (links[0] ? '' : '（沒有收據照片）'), ['財務', '管理者']);
+  return { id: id, status: status, left: left };
 }
