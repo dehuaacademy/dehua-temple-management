@@ -17,6 +17,10 @@ small{display:block;opacity:.6;font-size:13px;margin-top:10px}
 </style></head><body>
 <header><img src="../icon-192.png" alt=""><h1>安裝 德化廟務</h1></header>
 <main>
+<div class="card" id="inapp" style="display:none;outline:3px solid #F7CC71"><h2>請先換瀏覽器打開</h2>
+<p style="margin:0 0 12px;line-height:1.7">現在是在 <b id="appn">LINE</b> 裡面開的網頁，沒辦法下載安裝檔。</p>
+<a class="btn" id="extb" href="#">用<span id="brn">瀏覽器</span>打開</a>
+<small id="exth">如果按了沒反應：按右上角「⋯」→「用預設瀏覽器開啟」</small></div>
 <div class="card" id="ios"><h2>iPhone</h2>
 <a class="btn" href="dehua.mobileconfig">下載安裝檔</a>
 <ol><li>按上面的按鈕，跳出提示時按「允許」</li><li>打開「設定」，最上面會出現「已下載描述檔」，點進去</li><li>右上角按「安裝」，輸入手機密碼，再按兩次「安裝」</li><li>回到主畫面，就會看到「德化廟務」</li></ol>
@@ -30,4 +34,10 @@ small{display:block;opacity:.6;font-size:13px;margin-top:10px}
 var ua=navigator.userAgent, ios=/iPhone|iPad|iPod/.test(ua)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1), and=/Android/.test(ua);
 if(ios){document.getElementById('ios').classList.add('hl');document.querySelector('main').insertBefore(document.getElementById('ios'),document.getElementById('android'));}
 if(and){document.getElementById('android').classList.add('hl');document.querySelector('main').insertBefore(document.getElementById('android'),document.getElementById('ios'));}
+// v7.6：LINE、Facebook 等 App 內建瀏覽器不能下載安裝檔，先請他換瀏覽器（LINE 支援 openExternalBrowser=1）
+var app=/Line\//i.test(ua)?'LINE':/FBAN|FBAV|FB_IAB/i.test(ua)?'Facebook':/Instagram/i.test(ua)?'Instagram':'';
+if(app&&(ios||and)){var here=location.origin+location.pathname;document.getElementById('inapp').style.display='block';
+document.getElementById('appn').textContent=app;document.getElementById('brn').textContent=ios?'Safari':'Chrome';
+document.getElementById('extb').href=app==='LINE'?here+'?openExternalBrowser=1':(and?'intent://'+here.replace(/^https?:\/\//,'')+'#Intent;scheme=https;package=com.android.chrome;end':here);
+if(app!=='LINE')document.getElementById('exth').textContent='如果按了沒反應：按右上角「⋯」→「用瀏覽器開啟」';}
 </script></body></html>
