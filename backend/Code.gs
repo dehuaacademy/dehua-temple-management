@@ -23,7 +23,7 @@
  * 每天早上自動檢查未來 7 天，有哪天沒人排班就推播提醒（觸發器由 setup() 建立）。
  */
 
-var VERSION = '7.7.2';          // 每次更新遞增；更新器用 ?action=ping 確認新版已上線
+var VERSION = '7.8';          // 每次更新遞增；更新器用 ?action=ping 確認新版已上線
 
 var CONFIG = {
   TEMPLE_LAT: 23.783748,      // 發一靈隱德化宮
@@ -53,7 +53,8 @@ var SHEETS = {
   settings: { name: '設定',     header: ['項目', '值', '說明'] },
   oplog:    { name: '操作紀錄', header: ['時間', '操作者', '動作', '內容'] },
   schedule: { name: '排班表',   header: ['日期', '姓名', '上班', '下班', '備註', '來源', '狀態', '登記時間', '取消時間'] },
-  clock:    { name: '簽到退紀錄', old: '打卡紀錄', header: ['日期', '時間', '姓名', '類型', '是否在範圍內', '距離(公尺)', '緯度', '經度', '定位精確度(公尺)', '伺服器時間戳記'] },
+  clock:    { name: '簽到退紀錄', old: '打卡紀錄', header: ['日期', '時間', '姓名', '類型', '是否在範圍內', '距離(公尺)', '緯度', '經度', '定位精確度(公尺)', '伺服器時間戳記', '原因', '狀態', '補登編號', '離開時間'] },
+  fix:      { name: '補登',     header: ['編號', '建立時間', '申請人', '對象', '種類', '日期', '時間', '離開時間', '原因', '狀態', '核准人', '核准時間', '備註', '筆數'] },
   report:   { name: '回報',     header: ['送出日期', '送出時間', '回報日期', '姓名', '類型', '內容', '照片1', '照片2', '照片3', '伺服器時間戳記'] },
   stay:     { name: '住廟回報', header: ['送出日期', '送出時間', '回報人', '區域', '姓名', '伺服器時間戳記', '事務'] },
   chkItems: { name: '每日檢核', header: ['區塊', '項目', '適用', '類型'] },
@@ -90,6 +91,7 @@ var SETTINGS = [
   ['來訪事由',       '參訪（需要接待）,參訪團體,洽公（機關／里長／公所）,廠商／送貨,維修／施工,親友探訪,媒體採訪,其他', '來訪登記的事由選項，用逗號分隔'],
   ['推播：輪值',     '是',  '是／否（換區前一天提醒組長和管理者下一區是誰）'],
   ['推播：報修',     '是',  '是／否（新報修通知組長和管理者；緊急的也通知執行長；完成時通知回報人）'],
+  ['推播：補登',     '是',  '是／否（組員申請補登通知組長、管理者；核准或退回通知申請人）'],
   ['推播：簽呈',     '是',  '是／否（新簽呈通知組長、財務會簽；會簽完通知執行長；核示結果通知申請人）'],
   ['零用金科目',     '香燭供品,供果供品,食材,餐點,清潔用品,文具,水電修繕,設備,住宿寢具,佛具,活動班程,印刷文宣,交通,雜支', '用逗號分隔'],
   ['零用金核准門檻(元)', '5000', '支出或代墊超過這個金額，要先開請購單，執行長核准後才能記帳'],
@@ -166,8 +168,8 @@ function clockToday_() {
     var out = [], ck = sheet_('clock'), last = ck.getLastRow();
     if (last < 2) return out;
     var st = Math.max(2, last - 300);
-    ck.getRange(st, 1, last - st + 1, 6).getDisplayValues().forEach(function (r) {
-      if (normDate_(r[0]) === today) out.push({ time: hhmm_(r[1]), name: r[2], type: r[3], inRange: r[4], dist: r[5] });
+    ck.getRange(st, 1, last - st + 1, 12).getDisplayValues().forEach(function (r) {
+      if (normDate_(r[0]) === today && r[11] !== '已撤銷') out.push({ time: hhmm_(r[1]), name: r[2], type: r[3], inRange: r[4], dist: r[5] });
     });
     return out;
   });
@@ -197,6 +199,7 @@ function cfg_() {
     nFest: map['推播：節日'] !== '否',
     nDuty: map['推播：輪值'] !== '否',
     nSign: map['推播：簽呈'] !== '否',
+    nFix: map['推播：補登'] !== '否',
     cashCats: splitList_(map['零用金科目']),
     cashLimit: Number(map['零用金核准門檻(元)']) || 5000,
     cashExempt: splitList_(map['免核准科目']),
@@ -236,6 +239,7 @@ function doPost(e) {
     if (body.action === 'cal')    return cal_(body);
     if (body.action === 'visit')  return visit_(body);
     if (body.action === 'sign')   return sign_(body);
+    if (body.action === 'att')    return att_(body);
     throw new Error('未知的操作');
   });
 }
@@ -564,26 +568,12 @@ function updateStats() {
   }
   shifts_('2000-01-01', '2999-12-31').forEach(function (s) { cell(s.date.slice(0, 7), s.name).shift[s.date] = true; });
 
-  var ck = sheet_('clock'), n = ck.getLastRow() - 1, days = {};
-  if (n > 0) {
-    ck.getRange(2, 1, n, 4).getDisplayValues().forEach(function (r) {
-      var d = normDate_(r[0]), m = String(r[1]).match(/(\d{1,2}):(\d{2})(?::(\d{2}))?/);
-      if (!d || !r[2] || !m) return;
-      var hh = +m[1];
-      if (/下午|PM/i.test(r[1]) && hh < 12) hh += 12;
-      if (/上午|AM/i.test(r[1]) && hh === 12) hh = 0;
-      var t = hh * 3600 + (+m[2]) * 60 + (+(m[3] || 0));
-      var k = d + '|' + r[2], x = days[k] || (days[k] = { date: d, name: r[2], in: null, out: null });
-      if (r[3] === '簽到' && (x.in === null || t < x.in)) x.in = t;      // 當天第一次簽到
-      if (r[3] === '簽退' && (x.out === null || t > x.out)) x.out = t;   // 當天最後一次簽退
-    });
-  }
+  var days = attDays_(clockAll_());
   Object.keys(days).forEach(function (k) {
-    var x = days[k];
-    if (x.in === null) return;
-    var c = cell(x.date.slice(0, 7), x.name);
-    c.att++;
-    if (x.out !== null && x.out > x.in) c.hours += (x.out - x.in) / 3600; else c.miss++;
+    var x = days[k], c = cell(x.date.slice(0, 7), x.name);
+    if (x.in === null && !x.day) return;
+    c.att++;   // v7.8：「補出勤」只算天數、不算時數
+    if (x.in !== null && x.out !== null && x.out > x.in) c.hours += (x.out - x.in) / 3600; else if (x.in !== null) c.miss++;
   });
 
   var now = fmt_(new Date(), 'yyyy-MM-dd HH:mm');
@@ -768,7 +758,7 @@ function admin_(b) {
       if (!t) throw new Error('請輸入時間');
       if (b.type !== '簽到' && b.type !== '簽退') throw new Error('類型錯誤');
       bust_(['clock']);
-      sheet_('clock').appendRow(["'" + d, "'" + t + ':00', target.name, b.type, me.role === '管理者' ? (me.title || '管理者') + '補登' : '組長補登', '', '', '', '', new Date()]);
+      ensureHeader_('clock').appendRow(["'" + d, "'" + t + ':00', target.name, b.type, me.role === '管理者' ? (me.title || '管理者') + '補登' : '組長補登', '', '', '', '', new Date(), String(b.reason || '（舊版補登）'), '', '', '']);
       log_(me.name, '補登' + b.type, target.name + ' ' + d + ' ' + t);
       return { ok2: true };
     }
@@ -2140,4 +2130,174 @@ function claimWrite_(b, me, caps, c, sh, stamp, note) {
   if (type === '直付') cashNotify_('💳 待付款：' + pr.item + ' ' + t + '（' + pr.ent + '）', me.name + ' 請款・' + info + (links[0] ? '' : '\n還沒有收據'), ['財務'], []);
   else cashNotify_('🧾 ' + me.name + ' ' + type + ' ' + t + '（' + pr.ent + '）', pr.item + '・' + info + (links[0] ? '' : '（沒有收據照片）'), ['財務', '管理者']);
   return { id: id, status: status, left: left };
+}
+
+
+// ===== v7.8 出勤紀錄、補登 =====
+// 簽到退紀錄第 11–14 欄：原因｜狀態（已撤銷＝不算）｜補登編號｜離開時間（補出勤用）
+// 類型「補出勤」：只算出勤天數、不算時數；時間、離開時間只是參考
+var FIX_KINDS = ['補簽到', '補簽退', '補出勤'];
+var ATT_FULL = ['組長', '管理者', '執行長', '財務'];   // 看得到全組簽到退時間；其他人只看得到自己的時間和大家的排班
+function secOf_(t) {
+  var m = String(t || '').match(/(\d{1,2}):(\d{2})(?::(\d{2}))?/);
+  if (!m) return null;
+  var hh = +m[1];
+  if (/下午|PM/i.test(t) && hh < 12) hh += 12;
+  if (/上午|AM/i.test(t) && hh === 12) hh = 0;
+  return hh * 3600 + (+m[2]) * 60 + (+(m[3] || 0));
+}
+function clockAll_(from, to) {
+  var ck = sheet_('clock'), n = ck.getLastRow() - 1, out = [];
+  if (n < 1) return out;
+  ck.getRange(2, 1, n, 14).getDisplayValues().forEach(function (r, i) {
+    var d = normDate_(r[0]);
+    if (!d || !r[2] || r[11] === '已撤銷' || (from && d < from) || (to && d > to)) return;
+    out.push({ row: i + 2, date: d, time: r[1], sec: secOf_(r[1]), name: r[2], type: r[3], mark: r[4], reason: r[10], fixId: r[12], leave: r[13] });
+  });
+  return out;
+}
+// 每人每天：in（第一次簽到）、out（最後一次簽退）、day（有補出勤）、fix（有補登）、outside（有範圍外的簽到退）
+function attDays_(rows) {
+  var days = {};
+  rows.forEach(function (r) {
+    var k = r.date + '|' + r.name, x = days[k] || (days[k] = { date: r.date, name: r.name, in: null, out: null, day: false, fix: false, outside: false, dayIn: '', dayOut: '', reasons: [] });
+    if (/補登/.test(r.mark) || r.fixId) { x.fix = true; if (r.reason && x.reasons.indexOf(r.reason) < 0) x.reasons.push(r.reason); }
+    if (r.mark === '否') x.outside = true;
+    if (r.type === '補出勤') { x.day = true; x.dayIn = hhmm_(r.time) || ''; x.dayOut = hhmm_(r.leave) || ''; return; }
+    if (r.sec === null) return;
+    if (r.type === '簽到' && (x.in === null || r.sec < x.in)) x.in = r.sec;
+    if (r.type === '簽退' && (x.out === null || r.sec > x.out)) x.out = r.sec;
+  });
+  return days;
+}
+function hm_(sec) { if (sec === null) return ''; var h = Math.floor(sec / 3600), m = Math.floor(sec % 3600 / 60); return (h < 10 ? '0' : '') + h + ':' + (m < 10 ? '0' : '') + m; }
+function fixRows_() {
+  var sh = sheet_('fix'), n = sh.getLastRow() - 1;
+  if (n < 1) return [];
+  return sh.getRange(2, 1, n, 14).getDisplayValues().map(function (r, i) {
+    return { row: i + 2, id: r[0], created: r[1], by: r[2], who: r[3], kind: r[4], dates: splitList_(r[5]), time: r[6], leave: r[7], reason: r[8], status: r[9], apprBy: r[10], apprAt: r[11], note: r[12], n: r[13] };
+  }).filter(function (x) { return x.id; });
+}
+function fixMark_(me) { return me.role === '管理者' ? (me.title || '管理者') + '補登' : '組長補登'; }
+function fixCanApprove_(me, who) { return me.role === '管理者' || (me.role === '組長' && who !== me.name); }
+// 檢查這幾天能不能補（同一天已經有同樣的紀錄就擋）
+function fixCheck_(who, kind, dates) {
+  var have = attDays_(clockAll_(dates[0], dates[dates.length - 1])), bad = [];
+  dates.forEach(function (d) {
+    var x = have[d + '|' + who];
+    if (!x) return;
+    if ((kind === '補簽到' && x.in !== null) || (kind === '補簽退' && x.out !== null) || (kind === '補出勤' && (x.in !== null || x.day))) bad.push(d.slice(5).replace('-', '/'));
+  });
+  if (bad.length) throw new Error(who + ' 這幾天已經有' + (kind === '補簽退' ? '簽退' : '出勤') + '紀錄：' + bad.join('、') + '（不用再補）');
+}
+function fixWrite_(f, mark) {
+  var sh = ensureHeader_('clock'), now = new Date(), rows = [];
+  f.dates.forEach(function (d) {
+    var type = f.kind === '補簽到' ? '簽到' : f.kind === '補簽退' ? '簽退' : '補出勤';
+    rows.push(["'" + d, f.time ? "'" + f.time + ':00' : '', f.who, type, mark, '', '', '', '', now, f.reason, '', f.id, f.leave ? "'" + f.leave : '']);
+  });
+  if (rows.length) sh.getRange(sh.getLastRow() + 1, 1, rows.length, 14).setValues(rows);
+  bust_(['clock']);
+  return rows.length;
+}
+function att_(b) {
+  var me = auth_(b.u), op = b.op;
+  if (me.role === HELPER_ROLE) throw new Error('住廟輪值帳號沒有出勤紀錄');
+  var staff = users_().filter(function (u) { return u.enabled && (u.role === '組員' || u.role === '組長'); }).map(function (u) { return u.name; });
+  var full = ATT_FULL.indexOf(me.role) >= 0, approver = me.role === '組長' || me.role === '管理者';
+  if (op === 'month') {
+    var mon = /^\d{4}-\d{2}$/.test(String(b.month)) ? String(b.month) : day_(0).slice(0, 7);
+    var from = mon + '-01', to = mon + '-31', today = day_(0);
+    var shifts = readShifts_(from, to), days = attDays_(clockAll_(from, to)), stays = [];
+    var ss = sheet_('stay'), ns = ss.getLastRow() - 1;
+    if (ns > 0) ss.getRange(2, 1, ns, 7).getDisplayValues().forEach(function (r) {
+      var d = normDate_(r[0]);
+      if (d && d >= from && d <= to) stays.push({ date: d, time: hhmm_(r[1]), by: r[2], area: r[3], name: r[4], duty: r[6] });
+    });
+    var people = full ? staff : [me.name], sums = {}, rec = [];
+    people.forEach(function (n) { sums[n] = { name: n, shift: 0, att: 0, hours: 0, miss: 0, fix: 0, absent: 0 }; });
+    var shiftBy = {};
+    shifts.forEach(function (s) { shiftBy[s.date + '|' + s.name] = s; if (sums[s.name]) sums[s.name].shift++; });
+    Object.keys(days).forEach(function (k) {
+      var x = days[k];
+      if (!sums[x.name]) return;
+      var c = sums[x.name], h = 0;
+      if (x.in !== null || x.day) c.att++;
+      if (x.in !== null && x.out !== null && x.out > x.in) { h = (x.out - x.in) / 3600; c.hours += h; } else if (x.in !== null && x.date < today) c.miss++;
+      if (x.fix) c.fix++;
+      rec.push({ date: x.date, name: x.name, in: hm_(x.in), out: hm_(x.out), hours: Math.round(h * 10) / 10, day: x.day, dayIn: x.dayIn, dayOut: x.dayOut, fix: x.fix, outside: x.outside, reasons: x.reasons.join('；'), shift: !!shiftBy[x.date + '|' + x.name] });
+    });
+    shifts.forEach(function (s) { if (sums[s.name] && s.date < today && !days[s.date + '|' + s.name]) { sums[s.name].absent++; rec.push({ date: s.date, name: s.name, absent: true, shift: true }); } });
+    Object.keys(sums).forEach(function (n) { sums[n].hours = Math.round(sums[n].hours * 10) / 10; });
+    var fixes = fixRows_().filter(function (f) { return f.dates.some(function (d) { return d >= from && d <= to; }) || (f.status === '待核准' && approver); })
+      .filter(function (f) { return full || f.who === me.name || f.by === me.name; })
+      .map(function (f) { var y = {}; for (var k2 in f) if (k2 !== 'row') y[k2] = f[k2]; y.canOk = f.status === '待核准' && fixCanApprove_(me, f.who); y.canUndo = f.status === '已核准' && fixCanApprove_(me, f.who); y.canCancel = f.status === '待核准' && f.by === me.name; return y; }).reverse();
+    return { month: mon, today: today, me: { name: me.name, role: me.role }, full: full, approver: approver, canExport: me.role === '管理者' || me.role === '財務',
+             staff: approver ? staff : [me.name],
+             shifts: shifts.map(function (s) { return { date: s.date, name: s.name, start: s.start, end: s.end }; }),
+             rec: rec.sort(function (a, b2) { return (a.date + a.name).localeCompare(b2.date + b2.name); }), sums: people.map(function (n) { return sums[n]; }), stays: stays, fixes: fixes };
+  }
+  var lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    var sh = ensureHeader_('fix'), stamp = "'" + fmt_(new Date(), 'yyyy-MM-dd HH:mm'), note = String(b.note || '').trim().slice(0, 200);
+    if (op === 'fix') {
+      var who = String(b.who || me.name), kind = String(b.kind || '');
+      if (staff.indexOf(who) < 0) throw new Error('請選擇組員');
+      if (!approver && who !== me.name) throw new Error('只能申請自己的補登');
+      if (me.role !== '組員' && me.role !== '組長' && me.role !== '管理者') throw new Error('沒有權限補登');
+      if (FIX_KINDS.indexOf(kind) < 0) throw new Error('請選補登種類');
+      var dates = (Array.isArray(b.dates) ? b.dates : []).map(normDate_).filter(String).sort();
+      dates = dates.filter(function (d, i) { return dates.indexOf(d) === i; });
+      if (!dates.length) throw new Error('請選日期');
+      if (dates.length > 31) throw new Error('一次最多補 31 天');
+      if (dates[dates.length - 1] > day_(0)) throw new Error('不能補未來的日期');
+      if (dates[0] < day_(-120)) throw new Error('只能補 120 天內的日期');
+      var time = hhmmIn_(b.time) || '', leave = hhmmIn_(b.leave) || '';
+      if (kind !== '補出勤' && !time) throw new Error('請填時間');
+      var reason = String(b.reason || '').trim().slice(0, 200);
+      if (!reason) throw new Error('請填原因');
+      fixCheck_(who, kind, dates);
+      var direct = fixCanApprove_(me, who);
+      var id = newId_('F', fixRows_()), f = { id: id, who: who, kind: kind, dates: dates, time: time, leave: leave, reason: reason };
+      var cnt = direct ? fixWrite_(f, fixMark_(me)) : 0;
+      sh.appendRow([id, stamp, me.name, who, kind, dates.join(','), time, leave, reason, direct ? '已核准' : '待核准', direct ? me.name : '', direct ? stamp : '', '', cnt || '']);
+      log_(me.name, direct ? '補登' : '申請補登', who + ' ' + kind + ' ' + dates.join(',') + (time ? ' ' + time : '') + '（' + reason + '）');
+      if (!direct) notifyTo_(cfg_().nFix, '🕘 補登申請：' + who + ' ' + kind + ' ' + dates.length + ' 天', dates.map(function (d) { return d.slice(5).replace('-', '/'); }).join('、') + '\n原因：' + reason,
+                             ['管理者'], users_().filter(function (u) { return u.enabled && u.role === '組長' && u.name !== who; }).map(function (u) { return u.name; }));
+      return { id: id, status: direct ? '已核准' : '待核准', n: cnt };
+    }
+    var x = fixRows_().filter(function (r) { return r.id === String(b.id || ''); })[0];
+    if (!x) throw new Error('找不到這筆補登，請重新整理');
+    if (op === 'fixok' || op === 'fixno') {
+      if (x.status !== '待核准') throw new Error('這筆已經是「' + x.status + '」');
+      if (!fixCanApprove_(me, x.who)) throw new Error(x.who === me.name ? '自己的補登要由其他組長或管理者核准' : '只有組長、管理者可以核准補登');
+      if (op === 'fixno' && !note) throw new Error('請填退回原因');
+      var n2 = 0;
+      if (op === 'fixok') { fixCheck_(x.who, x.kind, x.dates); n2 = fixWrite_(x, fixMark_(me)); }
+      sh.getRange(x.row, 10, 1, 5).setValues([[op === 'fixok' ? '已核准' : '退回', me.name, stamp, note, n2 || '']]);
+      log_(me.name, op === 'fixok' ? '核准補登' : '退回補登', x.who + ' ' + x.kind + ' ' + x.dates.join(',') + (note ? '（' + note + '）' : ''));
+      notifyTo_(cfg_().nFix, (op === 'fixok' ? '✅ 補登已核准：' : '❌ 補登退回：') + x.kind + ' ' + x.dates.length + ' 天', op === 'fixok' ? '已算進出勤紀錄' : '原因：' + note, [], [x.by, x.who]);
+      return { status: op === 'fixok' ? '已核准' : '退回' };
+    }
+    if (op === 'fixundo') {
+      if (x.status !== '已核准') throw new Error('只有已核准的補登可以撤銷');
+      if (!fixCanApprove_(me, x.who)) throw new Error('只有組長、管理者可以撤銷補登');
+      if (!note) throw new Error('請填撤銷原因');
+      var ck = sheet_('clock'), nn = ck.getLastRow() - 1, k = 0;
+      if (nn > 0) ck.getRange(2, 13, nn, 1).getDisplayValues().forEach(function (r, i) { if (r[0] === x.id) { ck.getRange(i + 2, 12).setValue('已撤銷'); k++; } });
+      sh.getRange(x.row, 10).setValue('已撤銷');
+      sh.getRange(x.row, 13).setValue('撤銷：' + note + '（' + me.name + ' ' + String(stamp).slice(1) + '）');
+      bust_(['clock']);
+      log_(me.name, '撤銷補登', x.who + ' ' + x.kind + ' ' + x.dates.join(',') + '（' + note + '）');
+      return { status: '已撤銷', n: k };
+    }
+    if (op === 'fixcancel') {
+      if (x.status !== '待核准' || x.by !== me.name) throw new Error('只能撤回自己還沒核准的申請');
+      sh.getRange(x.row, 10).setValue('撤回');
+      log_(me.name, '撤回補登申請', x.kind + ' ' + x.dates.join(','));
+      return { status: '撤回' };
+    }
+    throw new Error('未知的操作');
+  } finally { lock.releaseLock(); }
 }

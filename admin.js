@@ -128,6 +128,7 @@ function adRender() {
   if (adTab === 'more') { $(HOST.body).innerHTML = adMore(); return; }
   if (adTab === 'visit') { visitOpen(HOST.body); return; }
   if (adTab === 'sign') { signOpen(HOST.body); return; }
+  if (adTab === 'att') { attOpen(HOST.body); return; }
   if (!AD) return;
   var h = '';
   if (adTab === 'home') h = adHome();
@@ -273,11 +274,9 @@ function adShiftCancel(ds, name) {
 
 // ---- 紀錄 ----
 function adLog() {
-  var h = ROLE === 'viewer' ? '' : '<div class="card"><h3 class="ah">補登簽到／簽退</h3>'
-    + '<select id="cfName">' + staffOpts() + '</select>'
-    + '<div class="srow2"><input id="cfDate" type="date" value="' + AD.today + '" max="' + AD.today + '"><input id="cfTime" type="time" value="17:00">'
-    + '<select id="cfType"><option>簽退</option><option>簽到</option></select></div>'
-    + '<button class="big send" onclick="adClockFix()">補登</button><small>紀錄會標示「' + (ROLE === 'leader' ? '組長' : '管理者') + '補登」，統計會一起算進去</small></div>';
+  // v7.8：補登移到「出勤紀錄」（可以一次補多天、要填原因、可撤銷、組員可以申請）
+  var h = ROLE === 'viewer' ? '' : '<div class="card"><h3 class="ah">補登簽到／簽退</h3><p>補登、補出勤天數、看過去的出勤和班表，都在「出勤紀錄」。</p>'
+    + '<button class="big send" onclick="' + (ROLE === 'leader' ? "tab('schedule');schedSeg('att')" : "adTabGo('att')") + '">打開出勤紀錄</button></div>';
   h += '<div class="card"><h3 class="ah">最近的事務回報</h3>' + (AD.reports.length ? '' : '<div class="empty">還沒有回報</div>');
   AD.reports.forEach(function (r) {
     h += '<div class="rep"><div><b>' + esc(r.name) + '</b> <span class="kind' + (r.kind === '異常回報' ? ' bad' : '') + '">' + esc(r.kind) + '</span><small>' + esc(r.date) + ' ' + esc(r.time) + '</small></div>'

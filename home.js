@@ -156,8 +156,8 @@ var NAV_BY = {
 };
 function navList() { return ROLE === 'viewer' ? (NAV_BY[TITLE] || NAV_BY['前賢']) : NAV_BY.admin; }
 function moreList() {
-  if (ROLE !== 'viewer') return [['sign', '簽呈', 'sign'], ['people', '人員', 'people'], ['log', '紀錄與補登', 'doc'], ['visit', '來訪紀錄', 'visit'], ['news', '公告', 'mega'], ['repair', '報修', 'tool'], ['settings', '設定', 'gear']];
-  var l = [['sign', '簽呈', 'sign'], ['log', '回報', 'doc'], ['visit', '來訪紀錄', 'visit'], ['repair', '報修', 'tool']];
+  if (ROLE !== 'viewer') return [['sign', '簽呈', 'sign'], ['att', '出勤紀錄（補登）', 'cal'], ['people', '人員', 'people'], ['log', '紀錄與補登', 'doc'], ['visit', '來訪紀錄', 'visit'], ['news', '公告', 'mega'], ['repair', '報修', 'tool'], ['settings', '設定', 'gear']];
+  var l = [['sign', '簽呈', 'sign'], ['att', '出勤紀錄', 'cal'], ['log', '回報', 'doc'], ['visit', '來訪紀錄', 'visit'], ['repair', '報修', 'tool']];
   if (navList().indexOf('cash') < 0) l.push(['cash', '財務（唯讀）', 'cash']);
   return l;
 }

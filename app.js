@@ -92,7 +92,7 @@ function logout(text) {
   $('who').textContent = ''; $('sIn').textContent = '—'; $('sOut').textContent = '—';
   if (ROLE === 'helper') { HELPER = ''; store('dh_helper', null); }
   $('app').classList.remove('helper'); $('tab-report').classList.remove('hide');
-  AD = null; TODO = null; TITLE = ''; homeSub = ''; CASH = null; cashArm = ''; cashPh = []; qPh = []; cashPr = ''; prRepair = null; prSign = null; SG = null; sgFilter = 'todo'; REP = null; repPh = []; repArm = ''; CHK = null; CAL = null; DUTY = null; ROLE = 'staff'; $('tab-lead').classList.add('hide'); show('login'); msg('mLogin', text || '', text ? 'err' : '');
+  AD = null; TODO = null; TITLE = ''; homeSub = ''; CASH = null; cashArm = ''; cashPh = []; qPh = []; cashPr = ''; prRepair = null; prSign = null; SG = null; sgFilter = 'todo'; ATT = null; attMon = ''; attForm = false; attDates = []; REP = null; repPh = []; repArm = ''; CHK = null; CAL = null; DUTY = null; ROLE = 'staff'; $('tab-lead').classList.add('hide'); show('login'); msg('mLogin', text || '', text ? 'err' : '');
   if (!$('lname').value) $('lname').value = store('dh_lastname') || '';
   ($('lname').value ? $('pin') : $('lname')).focus();
 }
@@ -106,7 +106,7 @@ function tab(t) {
   if (t === 'sign' && typeof signOpen === 'function') signOpen('signBody');
   window.scrollTo(0, 0);
   if (t === 'check' && typeof chkLoad === 'function') { CHK_HOST = 'chkStaff'; chkRender(); chkLoad('chkStaff'); }
-  if (t === 'schedule') { load(); if (schedMode === 'cal') calLoad('calStaff'); }
+  if (t === 'schedule') { load(); if (schedMode === 'cal') calLoad('calStaff'); if (schedMode === 'att') attOpen('attStaff'); }
   if (t === 'news') newsSeen();
   if (t === 'lead') leadStart();
 }
@@ -241,9 +241,11 @@ function dutyCard(d, today) {
 var CAL = null, CAL_HOST = '', calFilter = 'all', schedMode = 'sched';
 function schedSeg(m) {
   schedMode = m;
-  $('sg-sched').classList.toggle('on', m === 'sched'); $('sg-cal').classList.toggle('on', m === 'cal');
-  $('schedList').classList.toggle('hide', m !== 'sched'); $('calStaff').classList.toggle('hide', m !== 'cal');
+  ['sched', 'cal', 'att'].forEach(function (x) { $('sg-' + x).classList.toggle('on', m === x); });
+  $('schedList').classList.toggle('hide', m !== 'sched'); $('calStaff').classList.toggle('hide', m !== 'cal'); $('attStaff').classList.toggle('hide', m !== 'att');
+  if ($('mSched')) $('mSched').classList.toggle('hide', m !== 'sched');
   if (m === 'cal') calLoad('calStaff');
+  if (m === 'att') attOpen('attStaff');
 }
 function calLoad(host) {
   CAL_HOST = host; calRender();
