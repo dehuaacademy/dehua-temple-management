@@ -23,7 +23,7 @@
  * 每天早上自動檢查未來 7 天，有哪天沒人排班就推播提醒（觸發器由 setup() 建立）。
  */
 
-var VERSION = '7.7.1';          // 每次更新遞增；更新器用 ?action=ping 確認新版已上線
+var VERSION = '7.7.2';          // 每次更新遞增；更新器用 ?action=ping 確認新版已上線
 
 var CONFIG = {
   TEMPLE_LAT: 23.783748,      // 發一靈隱德化宮
@@ -125,7 +125,7 @@ var PUSH_DESC = { '組員': '回報、公告、節日、缺人提醒和報修結
 // App 裡任何寫入都會立刻清掉相關快取；直接改試算表會由 onEdit 清掉全部快取
 var CACHE_TTL = 600;
 var CK = { users: 'c_users', settings: 'c_settings', shifts: 'c_shifts_', news: 'c_news_', clock: 'c_clock_',
-           reports: 'c_reports', stays: 'c_stays', dev: 'c_dev', photos: 'c_photos', cash: 'c_cash', preq: 'c_preq', repairs: 'c_repairs', locs: 'c_locs', fest: 'c_fest', duty: 'c_duty', regions: 'c_regions', chkItems: 'c_chkitems', hol: 'c_hol', visit: 'c_visit', sign: 'c_sign', chk: 'c_chk_' };   // 結尾是 _ 的會加上今天日期
+           reports: 'c_reports', stays: 'c_stays', dev: 'c_dev', photos: 'c_photos', cash: 'c_cash', preq: 'c_preq', repairs: 'c_repairs', locs: 'c_locs', fest: 'c_fest', duty: 'c_duty', regions: 'c_regions', chkItems: 'c_chkitems', hol: 'c_hol', visit: 'c_visit', sign: 'c_sign', stayT: 'c_stayt_', chk: 'c_chk_' };   // 結尾是 _ 的會加上今天日期
 var _users = null, _bustKeys = [];
 // v7.7.1：同一次呼叫裡重複讀同一個快取時，不再每次都去 CacheService（行事曆、首頁的節日提醒會在迴圈裡呼叫幾百次 isWork_）
 // 存字串、每次 parse，避免呼叫端改到共用的物件
@@ -609,14 +609,17 @@ function onOpen() {
 
 // ===== 住廟回報：一次送出多位（區域＋姓名），日期即送出當天 =====
 var STAY_DUTIES = ['常駐', '輪值', '其他'];   // 在廟人員的「要務」選項（v6.9：事務→要務、志工→常駐、拿掉天廚；舊資料照舊顯示）
-function stayToday_(today) {
-  var sh = sheet_('stay'), last = sh.getLastRow(), out = [];
-  if (last < 2) return out;
-  var st = Math.max(2, last - 200);
-  sh.getRange(st, 1, last - st + 1, 7).getDisplayValues().forEach(function (r) {
-    if (normDate_(r[0]) === today) out.push({ time: hhmm_(r[1]), by: r[2], area: r[3], name: r[4], duty: r[6] });
-  });
-  return out;
+function stayToday_(today, fresh) {
+  var load = function () {
+    var sh = sheet_('stay'), last = sh.getLastRow(), out = [];
+    if (last < 2) return out;
+    var st = Math.max(2, last - 200);
+    sh.getRange(st, 1, last - st + 1, 7).getDisplayValues().forEach(function (r) {
+      if (normDate_(r[0]) === today) out.push({ time: hhmm_(r[1]), by: r[2], area: r[3], name: r[4], duty: r[6] });
+    });
+    return out;
+  };
+  return today === day_(0) && !fresh ? cache_(CK.stayT + today, load) : load();   // 登記時（在鎖裡）比對重複要讀最新的   // v7.7.1：首頁每次都讀，改成快取
 }
 function stay_(b) {
   var au = auth_(b.u), who;
@@ -624,7 +627,7 @@ function stay_(b) {
     who = actor_(au, b);
     var me1 = String(b.who || '').trim().slice(0, 30), d0 = dutyOn_(day_(0));
     b.rows = [{ area: (b.rows && b.rows[0] && b.rows[0].area) || (d0 && d0.area) || cfg_().areas[0], name: me1, duty: '輪值' }];
-    if (stayToday_(day_(0)).some(function (x) { return x.name === me1; })) throw new Error(me1 + ' 今天已經登記在廟了');
+    if (stayToday_(day_(0), true).some(function (x) { return x.name === me1; })) throw new Error(me1 + ' 今天已經登記在廟了');
   } else who = user_(b.u);
   var rows = (Array.isArray(b.rows) ? b.rows : []).map(function (r) {
     return { area: String(r && r.area || '').trim(), name: String(r && r.name || '').trim(), duty: String(r && r.duty || '').trim() };
@@ -641,12 +644,12 @@ function stay_(b) {
   lock.waitLock(10000);
   try {
     var had = {}, skipped = [];
-    stayToday_(day_(0)).forEach(function (x) { had[x.name] = 1; });
+    stayToday_(day_(0), true).forEach(function (x) { had[x.name] = 1; });
     rows = rows.filter(function (r) { if (had[r.name]) { skipped.push(r.name); return false; } had[r.name] = 1; return true; });
     if (!rows.length) throw new Error((skipped.join('、') || '這些人') + ' 今天已經登記過了');
     var now = new Date(), d = "'" + fmt_(now, 'yyyy-MM-dd'), t = "'" + fmt_(now, 'HH:mm:ss');
     var sh = sheet_('stay');
-    bust_(['stays']);
+    bust_(['stays', 'stayT']);
     sh.getRange(sh.getLastRow() + 1, 1, rows.length, 7).setValues(rows.map(function (r) {
       return [d, t, who, r.area, r.name, now, r.duty];
     }));
