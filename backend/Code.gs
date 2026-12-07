@@ -23,7 +23,7 @@
  * 每天早上自動檢查未來 7 天，有哪天沒人排班就推播提醒（觸發器由 setup() 建立）。
  */
 
-var VERSION = '7.7';          // 每次更新遞增；更新器用 ?action=ping 確認新版已上線
+var VERSION = '7.7.1';          // 每次更新遞增；更新器用 ?action=ping 確認新版已上線
 
 var CONFIG = {
   TEMPLE_LAT: 23.783748,      // 發一靈隱德化宮
@@ -127,12 +127,17 @@ var CACHE_TTL = 600;
 var CK = { users: 'c_users', settings: 'c_settings', shifts: 'c_shifts_', news: 'c_news_', clock: 'c_clock_',
            reports: 'c_reports', stays: 'c_stays', dev: 'c_dev', photos: 'c_photos', cash: 'c_cash', preq: 'c_preq', repairs: 'c_repairs', locs: 'c_locs', fest: 'c_fest', duty: 'c_duty', regions: 'c_regions', chkItems: 'c_chkitems', hol: 'c_hol', visit: 'c_visit', sign: 'c_sign', chk: 'c_chk_' };   // 結尾是 _ 的會加上今天日期
 var _users = null, _bustKeys = [];
+// v7.7.1：同一次呼叫裡重複讀同一個快取時，不再每次都去 CacheService（行事曆、首頁的節日提醒會在迴圈裡呼叫幾百次 isWork_）
+// 存字串、每次 parse，避免呼叫端改到共用的物件
+var _mem = {};
 function cache_(key, loader) {
+  if (Object.prototype.hasOwnProperty.call(_mem, key)) { try { return JSON.parse(_mem[key]); } catch (e) {} }
   var c = CacheService.getScriptCache(), v = null;
   try { v = c.get(key); } catch (e) {}
-  if (v) { try { return JSON.parse(v); } catch (e) {} }
-  var x = loader();
-  try { c.put(key, JSON.stringify(x), CACHE_TTL); } catch (e) {}
+  if (v) { try { var o = JSON.parse(v); _mem[key] = v; return o; } catch (e) {} }
+  var x = loader(), s = JSON.stringify(x);
+  _mem[key] = s;
+  try { c.put(key, s, CACHE_TTL); } catch (e) {}
   return x;
 }
 function bust_(names) {
@@ -140,7 +145,9 @@ function bust_(names) {
   var keys = names.map(function (n) { var k = CK[n]; return /_$/.test(k) ? k + t : k; });
   if (names.indexOf('users') >= 0) _users = null;
   if (names.indexOf('settings') >= 0) _cfg = null;
+  if (names.indexOf('hol') >= 0) _hol = null;
   _bustKeys = _bustKeys.concat(keys);
+  keys.forEach(function (k) { delete _mem[k]; });
   try { CacheService.getScriptCache().removeAll(keys); } catch (e) {}
 }
 function bustAll_() { bust_(Object.keys(CK)); }
@@ -233,8 +240,19 @@ function doPost(e) {
   });
 }
 
+// v7.7.1：一開始用一次 getAll 把常用快取一起拿回來（原本每個快取各跑一趟 CacheService）
+function warm_() {
+  try {
+    var t = day_(0), keys = Object.keys(CK).filter(function (n) { return n !== 'photos' && n !== 'dev'; })
+      .map(function (n) { var k = CK[n]; return /_$/.test(k) ? k + t : k; });
+    var got = CacheService.getScriptCache().getAll(keys);
+    for (var k in got) if (got[k]) _mem[k] = got[k];
+  } catch (e) {}
+}
 function handle_(fn) {
   var out;
+  _mem = {}; _hol = null;   // 每次呼叫重新開始（Apps Script 本來每次就是新的，這行讓本機測試也一樣）
+  warm_();
   // 先強制寫入試算表：寫入被拒（例如資料驗證不符）時會在這裡變成錯誤，不會假裝成功
   try {
     out = fn(); SpreadsheetApp.flush(); out.ok = true;
@@ -817,7 +835,8 @@ function holAll_() {
     return out;
   });
 }
-function isWork_(date) { var w = dow_(date); return w >= 1 && w <= 5 && !holAll_()[date]; }
+var _hol = null;
+function isWork_(date) { var w = dow_(date); if (w < 1 || w > 5) return false; if (!_hol) _hol = holAll_(); return !_hol[date]; }
 // date 之前第 n 個工作天
 function prevWork_(date, n) {
   var d = date, k = 0;
