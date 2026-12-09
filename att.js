@@ -51,8 +51,8 @@ function attRender() {
 }
 function attFormHtml() {
   var A = ATT, d = attDraft, approver = A.approver;
-  if (!attForm) return '<div class="card"><button class="big" onclick="attForm=true;attRender()">＋ ' + (approver ? '補登' : '申請補登') + '（忘了簽到、簽退，或整天沒簽）</button></div>';
-  var kinds = [['補出勤', '補出勤（只算天數）'], ['補簽到', '補簽到'], ['補簽退', '補簽退']];
+  if (!attForm) return '<div class="card"><button class="big" onclick="attForm=true;attRender()">＋ ' + (approver ? '補登／更正' : '申請補登／更正') + '（忘了簽、整天沒簽，或時間不對）</button></div>';
+  var kinds = [['補出勤', '補出勤（只算天數）'], ['補簽到', '補簽到'], ['補簽退', '補簽退'], ['更正簽到', '改簽到時間'], ['更正簽退', '改簽退時間']];
   var h = '<div class="card sform"><h3 class="ah">' + (approver ? '補登' : '申請補登（組長核准後才算）') + '</h3>';
   if (approver) h += '<label>補給誰</label><select id="afWho">' + A.staff.map(function (n) { return '<option' + ((d.afWho || A.me.name) === n ? ' selected' : '') + '>' + esc(n) + '</option>'; }).join('') + '</select>';
   h += '<label>種類</label><div class="seg">' + kinds.map(function (k) { return '<button class="' + (attKind === k[0] ? 'on' : '') + '" onclick="attKind=\'' + k[0] + '\';attRender()">' + k[1] + '</button>'; }).join('') + '</div>'
@@ -60,7 +60,8 @@ function attFormHtml() {
     + '<div class="chips">' + (attDates.length ? attDates.map(function (x, i) { return '<span class="chip">' + x.slice(5).replace('-', '/') + '（' + wd(x) + '）<a onclick="attDates.splice(' + i + ',1);attRender()">×</a></span>'; }).join('') : '<small>還沒選日期</small>') + '</div>'
     + (attKind === '補出勤'
         ? '<label>幾點來、幾點走（可空白，只做紀錄、不算時數）</label><div class="srow2"><input id="afTime" type="time" value="' + esc(d.afTime || '') + '"><input id="afLeave" type="time" value="' + esc(d.afLeave || '') + '"></div>'
-        : '<label>' + (attKind === '補簽到' ? '簽到' : '簽退') + '時間</label><input id="afTime" type="time" value="' + esc(d.afTime || (attKind === '補簽到' ? '09:00' : '17:00')) + '">')
+        : '<label>' + (/^更正/.test(attKind) ? '正確的' : '') + (/簽到$/.test(attKind) ? '簽到' : '簽退') + '時間</label><input id="afTime" type="time" value="' + esc(d.afTime || (/簽到$/.test(attKind) ? '09:00' : '17:00')) + '">'
+          + (/^更正/.test(attKind) ? '<small>原本那筆會標「已更正」留著（不刪），統計改用新的時間；撤銷時會還原</small>' : ''))
     + '<input id="afReason" maxlength="200" placeholder="原因（必填，例如：忘記簽、手機沒電、外出採購）" value="' + esc(d.afReason || '') + '">'
     + '<button class="big send" id="afBtn" onclick="attFix()">' + (approver ? '補登' : '送出申請') + '</button> <button class="sb" onclick="attForm=false;attDates=[];attRender()">取消</button>'
     + '<small>補登的紀錄會標「補」；補錯可以由組長或管理者撤銷（不會刪除，會留紀錄）</small></div>';

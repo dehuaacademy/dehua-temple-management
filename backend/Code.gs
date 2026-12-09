@@ -23,7 +23,7 @@
  * 每天早上自動檢查未來 7 天，有哪天沒人排班就推播提醒（觸發器由 setup() 建立）。
  */
 
-var VERSION = '7.8';          // 每次更新遞增；更新器用 ?action=ping 確認新版已上線
+var VERSION = '7.9';          // 每次更新遞增；更新器用 ?action=ping 確認新版已上線
 
 var CONFIG = {
   TEMPLE_LAT: 23.783748,      // 發一靈隱德化宮
@@ -49,7 +49,7 @@ var CONFIG = {
 };
 
 var SHEETS = {
-  users:    { name: '人員',     header: ['PIN', '姓名', '啟用', '角色'] },
+  users:    { name: '人員',     header: ['PIN', '姓名', '啟用', '角色', '不列入名單'] },
   settings: { name: '設定',     header: ['項目', '值', '說明'] },
   oplog:    { name: '操作紀錄', header: ['時間', '操作者', '動作', '內容'] },
   schedule: { name: '排班表',   header: ['日期', '姓名', '上班', '下班', '備註', '來源', '狀態', '登記時間', '取消時間'] },
@@ -61,7 +61,11 @@ var SHEETS = {
   chkLog:   { name: '檢核紀錄', header: ['日期', '區塊', '項目', '值', '人員', '時間'] },
   devices:  { name: '推播裝置', header: ['Token', '姓名', '角色', '裝置', '登記時間', '最後更新', '狀態'] },
   news:     { name: '公告',     header: ['時間', '發布者', '標題', '內容', '送達手機數'] },
-  cash:     { name: '零用金',   header: ['編號', '建立時間', '日期', '類型', '金額', '科目', '說明', '經手人', '收據1', '收據2', '收據3', '狀態', '核准金額', '核准人', '核准時間', '核對人', '核對時間', '還款時間', '備註', '請購單號', '主體', '最後一筆', '付款人', '付款時間', '匯款單'] },
+  cash:     { name: '零用金',   header: ['編號', '建立時間', '日期', '類型', '金額', '科目', '說明', '經手人', '收據1', '收據2', '收據3', '狀態', '核准金額', '核准人', '核准時間', '核對人', '核對時間', '還款時間', '備註', '請購單號', '主體', '最後一筆', '付款人', '付款時間', '匯款單', '驗收', '補件說明'] },
+  inc:      { name: '收入',     header: ['編號', '建立時間', '日期', '帳戶', '項目', '細項', '金額', '方式', '捐款人', '聯絡方式', '分區', '說明', '照片1', '照片2', '照片3', '登記人', '狀態',
+                                         '收據號碼', '收據登記人', '收據時間', '見證人', '見證時間', '點收人', '點收時間', '存入人', '存入時間', '存款單', '核對人', '核對時間',
+                                         '轉入金額', '轉入狀態', '轉入申請人', '出納同意', '會計同意', '執行長同意', '撥入編號', '備註'] },
+  incItems: { name: '收入項目', header: ['帳戶', '項目', '細項', '開收據', '要見證', '啟用', '說明'] },
   preq:     { name: '請購',     header: ['編號', '建立時間', '申請人', '品項', '說明', '預估金額', '科目', '報價1', '報價2', '報價3', '單一報價理由', '報修單號', '狀態', '核准人', '核准時間', '備註', '記帳編號', '主體', '核准金額', '追加金額', '追加原因', '追加狀態', '追加核准人', '追加時間'] },
   locs:     { name: '報修地點', header: ['大項', '小區域'] },
   fest:     { name: '節日',     header: ['日期', '農曆', '節日', '類型', '禮節', '備註'] },
@@ -93,6 +97,10 @@ var SETTINGS = [
   ['推播：報修',     '是',  '是／否（新報修通知組長和管理者；緊急的也通知執行長；完成時通知回報人）'],
   ['推播：補登',     '是',  '是／否（組員申請補登通知組長、管理者；核准或退回通知申請人）'],
   ['推播：簽呈',     '是',  '是／否（新簽呈通知組長、財務會簽；會簽完通知執行長；核示結果通知申請人）'],
+  ['推播：收入',     '是',  '是／否（現場登記收入通知會計開收據、出納點收；轉入零用金通知出納、會計、執行長核准）'],
+  ['固定付款日',     '5,20', '財務直付的預定付款日（每月幾號，用逗號分隔）；出納仍可以馬上付'],
+  ['收入分區',       '北一區,北二區,桃竹苗,中區,南區,海外／其他', '收入登記時捐款人的分區選項'],
+  ['報價門檻(元)',   '5000', '請購預估金額到這個數字以上，要附 2～3 家報價（只有 1 家要寫原因）'],
   ['零用金科目',     '香燭供品,供果供品,食材,餐點,清潔用品,文具,水電修繕,設備,住宿寢具,佛具,活動班程,印刷文宣,交通,雜支', '用逗號分隔'],
   ['零用金核准門檻(元)', '5000', '支出或代墊超過這個金額，要先開請購單，執行長核准後才能記帳'],
   ['免核准科目',     '供果供品', '這些科目超過門檻也不用核准，用逗號分隔'],
@@ -110,6 +118,9 @@ var ROLES = ['組員', '組長', '前賢', '執行長', '財務', '管理者', '
 // 每支手機第一次使用時填自己的名字，紀錄寫「住廟輪值（名字）」
 var HELPER_ROLE = '住廟輪值';
 var SECRETARY = '秘書';
+var FIN_DUTIES = ['出納', '會計'];   // v7.9 財務分職務
+// v7.9「不列入名單」（人員 E 欄＝是）：例如測試帳號。權限照舊，但不出現在排班選人、出勤統計、補登選人
+function listed_(u) { return u.enabled && !u.hidden; }
 function isMainAdmin_(u) { return !!u && u.role === '管理者' && !u.title; }
 // v7.3：住廟輪值 QR Code 所有人都看得到（使用者決定）；只有管理者、秘書能「換一組」
 function helperQR_() { return users_().filter(function (u) { return u.role === HELPER_ROLE && u.enabled && u.pin; }).map(function (u) { return { name: u.name, pin: u.pin }; }); }
@@ -127,7 +138,7 @@ var PUSH_DESC = { '組員': '回報、公告、節日、缺人提醒和報修結
 // App 裡任何寫入都會立刻清掉相關快取；直接改試算表會由 onEdit 清掉全部快取
 var CACHE_TTL = 600;
 var CK = { users: 'c_users', settings: 'c_settings', shifts: 'c_shifts_', news: 'c_news_', clock: 'c_clock_',
-           reports: 'c_reports', stays: 'c_stays', dev: 'c_dev', photos: 'c_photos', cash: 'c_cash', preq: 'c_preq', repairs: 'c_repairs', locs: 'c_locs', fest: 'c_fest', duty: 'c_duty', regions: 'c_regions', chkItems: 'c_chkitems', hol: 'c_hol', visit: 'c_visit', sign: 'c_sign', stayT: 'c_stayt_', chk: 'c_chk_' };   // 結尾是 _ 的會加上今天日期
+           reports: 'c_reports', stays: 'c_stays', dev: 'c_dev', photos: 'c_photos', cash: 'c_cash', preq: 'c_preq', repairs: 'c_repairs', locs: 'c_locs', fest: 'c_fest', duty: 'c_duty', regions: 'c_regions', chkItems: 'c_chkitems', hol: 'c_hol', visit: 'c_visit', sign: 'c_sign', stayT: 'c_stayt_', chk: 'c_chk_', inc: 'c_inc', incItems: 'c_incitems' };   // 結尾是 _ 的會加上今天日期
 var _users = null, _bustKeys = [];
 // v7.7.1：同一次呼叫裡重複讀同一個快取時，不再每次都去 CacheService（行事曆、首頁的節日提醒會在迴圈裡呼叫幾百次 isWork_）
 // 存字串、每次 parse，避免呼叫端改到共用的物件
@@ -169,7 +180,7 @@ function clockToday_() {
     if (last < 2) return out;
     var st = Math.max(2, last - 300);
     ck.getRange(st, 1, last - st + 1, 12).getDisplayValues().forEach(function (r) {
-      if (normDate_(r[0]) === today && r[11] !== '已撤銷') out.push({ time: hhmm_(r[1]), name: r[2], type: r[3], inRange: r[4], dist: r[5] });
+      if (normDate_(r[0]) === today && !/^已(撤銷|更正)/.test(r[11])) out.push({ time: hhmm_(r[1]), name: r[2], type: r[3], inRange: r[4], dist: r[5] });
     });
     return out;
   });
@@ -200,6 +211,10 @@ function cfg_() {
     nDuty: map['推播：輪值'] !== '否',
     nSign: map['推播：簽呈'] !== '否',
     nFix: map['推播：補登'] !== '否',
+    nInc: map['推播：收入'] !== '否',
+    payDays: splitList_(map['固定付款日']).map(Number).filter(function (x) { return x >= 1 && x <= 31; }),
+    incAreas: splitList_(map['收入分區']),
+    quoteMin: Number(map['報價門檻(元)']) || 5000,
     cashCats: splitList_(map['零用金科目']),
     cashLimit: Number(map['零用金核准門檻(元)']) || 5000,
     cashExempt: splitList_(map['免核准科目']),
@@ -272,7 +287,7 @@ function status_(code) {
   var who = auth_(code);
   var today = fmt_(new Date(), 'yyyy-MM-dd');
   if (who.role === '管理者') return { name: who.name, role: 'admin', title: who.title || '', today: today };
-  if (VIEW_ROLES.indexOf(who.role) >= 0) return { name: who.name, role: 'viewer', title: who.role, today: today };
+  if (VIEW_ROLES.indexOf(who.role) >= 0) return { name: who.name, role: 'viewer', title: who.role, duty: who.title || '', today: today };
   var name = who.name;
   var res = { name: name, leader: who.role === '組長', helper: who.role === HELPER_ROLE, today: today, clock: { 簽到: null, 簽退: null }, schedule: [] };
   // v7.5：今天已登記的在廟人員，所有人首頁都顯示（住廟輪值也用來判斷簽到過沒有）
@@ -668,7 +683,7 @@ function admin_(b) {
       if (/[|｜]/.test(name)) throw new Error('姓名不能有「|」');
       if (users_().some(function (u) { return u.name === name; })) throw new Error('已經有「' + name + '」了');
       var pin = newPin_(b.pin);
-      var nrole = [HELPER_ROLE, SECRETARY].concat(VIEW_ROLES).indexOf(b.role) >= 0 ? b.role : '組員';
+      var nrole = [HELPER_ROLE, SECRETARY].concat(VIEW_ROLES, FIN_DUTIES).indexOf(b.role) >= 0 ? b.role : '組員';
       bust_(['users', 'dev']);
       sheet_('users').appendRow(["'" + pin, name, '是', nrole]);
       log_(me.name, '新增人員', name + (nrole !== '組員' ? '（' + nrole + '）' : ''));
@@ -687,7 +702,7 @@ function admin_(b) {
     if (op === 'setRole') {
       if (isMainAdmin_(target)) throw new Error('管理者帳號不能改角色');
       if (target.name === me.name) throw new Error('不能改自己的角色');
-      var role = ['組長', HELPER_ROLE, SECRETARY].concat(VIEW_ROLES).indexOf(b.role) >= 0 ? b.role : '組員';
+      var role = ['組長', HELPER_ROLE, SECRETARY].concat(VIEW_ROLES, FIN_DUTIES).indexOf(b.role) >= 0 ? b.role : '組員';
       bust_(['users', 'dev']);
       sheet_('users').getRange(target.row, 4).setValue(role);
       log_(me.name, '角色改為' + role, target.name);
@@ -721,6 +736,13 @@ function admin_(b) {
       sheet_('users').getRange(target.row, 3).setValue(b.enabled ? '是' : '否');
       log_(me.name, b.enabled ? '啟用' : '停用', target.name);
       return { name: target.name, enabled: !!b.enabled };
+    }
+    if (op === 'setHidden') {
+      if (!target) throw new Error('請選擇人員');
+      bust_(['users']);
+      ensureHeader_('users').getRange(target.row, 5).setValue(b.hidden ? '是' : '');
+      log_(me.name, b.hidden ? '不列入名單' : '列入名單', target.name);
+      return { name: target.name, hidden: !!b.hidden };
     }
     if (op === 'device') {
       if (!target || isMainAdmin_(target) || !target.enabled) throw new Error('只能設定已啟用的人員');
@@ -994,7 +1016,7 @@ function cal_(b) {
 
 function overview_(today, mode, me) {
   var c = cfg_(), full = mode === 'admin', viewer = mode === 'viewer';
-  var users = users_().map(function (u) { return { name: u.name, pin: full && !isMainAdmin_(u) ? u.pin : '', enabled: u.enabled, role: u.title || u.role }; });
+  var users = users_().map(function (u) { return { name: u.name, pin: full && !isMainAdmin_(u) ? u.pin : '', enabled: u.enabled, role: u.title || u.role, hidden: !!u.hidden }; });
 
   var clock = clockToday_();
   function tail(key, cols, k) {
@@ -1029,7 +1051,7 @@ function overview_(today, mode, me) {
 
 // v6.8 首頁：各角色「要處理的事」的數字（全部讀快取，不另外打開試算表）
 function todo_(me, today, extra) {
-  var role = me.role, caps = cashCaps_(role), t = {}, c = cfg_();
+  var role = me.role, caps = cashCaps_(me), t = {}, c = cfg_();
   if (role === HELPER_ROLE) {
     try { var st0 = chkState_(today), it0 = chkItemsFor_(today).filter(function (x) { return x.type === 'check'; });
       t.chk = { total: it0.length, done: it0.filter(function (x) { return (st0[chkKey_(x.sec, x.item)] || {}).v; }).length }; } catch (e) {}
@@ -1049,7 +1071,7 @@ function todo_(me, today, extra) {
     var topay = rows.filter(function (e) { return e.type === '直付' && e.status === '待付款'; });
     var norc = rows.filter(function (e) { return e.status === '待收據' && (caps.all || e.by === me.name); });
     t.cash = {
-      check: caps.all ? pend.length : 0, checkEnt: caps.all ? by : {},
+      check: caps.check || role === '組長' || role === '執行長' ? pend.length : 0, checkEnt: caps.all ? by : {}, ask: rows.filter(function (e) { return e.status === '待補件' && (e.by === me.name || caps.direct || caps.check); }).length,
       off: caps.all ? pend.filter(function (e) { var d = entOfCat_(e.cat); return d && e.ent && e.ent !== d; }).length : 0,
       noPhoto: caps.all ? pend.filter(function (e) { return !e.photos.length; }).length : 0,
       adv: adv.length, advAmt: adv.reduce(function (a, e) { return a + e.amount; }, 0),
@@ -1059,6 +1081,19 @@ function todo_(me, today, extra) {
       norc: norc.length,
       bal: caps.all ? cd.bal : null, quota: caps.all ? c.cashQuota : null
     };
+  } catch (e) {}
+  try {   // v7.9 收入：會計（開收據、核對）、出納（點收、存入）、轉入零用金待我簽
+    var inc = incData_().filter(function (x) { return x.status !== '作廢' && !x.chkBy; }), ti = { rc: 0, col: 0, dep: 0, chk: 0, tr: 0, wit: 0, depAmt: 0 };
+    inc.forEach(function (x) {
+      var n = incNeed_(x), st = incStage_(x);
+      if (caps.check && n.rc) ti.rc++;
+      if (caps.check && st === '待核對') ti.chk++;
+      if (caps.direct && n.col && !n.wit) ti.col++;
+      if (caps.direct && n.dep) { ti.dep++; ti.depAmt += n.left; }
+      if (caps.income && n.wit && x.by !== me.name) ti.wit++;
+      if (x.trStatus === '待核准' && ((caps.direct && !x.trCashier) || (caps.check && !x.trAcct) || (caps.approve && !x.trCeo))) ti.tr++;
+    });
+    t.inc = ti;
   } catch (e) {}
   try { t.sign = signTodo_(me); } catch (e) {}
   try {
@@ -1240,10 +1275,11 @@ function push_(b) {
 // 帳本狀態：支出 待核對 → 已核對；代墊 待還款 →（組長還款）→ 待核對 → 已核對；直付 已付款；撥入／繳回 已入帳；作廢不計入
 // 組長手上餘額 ＝ 撥入 − 繳回 − 支出（待核對／已核對）− 代墊（待核對／已核對，即已還款）
 // （v5.9 舊流程的「待核准／已核准」帳本列仍照舊計算，新版不再產生）
-var CASH_COLS = 25;
+var CASH_COLS = 27;
 // v6.5 起零用金分「德化宮」「基金會」兩個主體，各自有固定額度；現金＋待補憑證＝額度
 // 主體預設依科目帶（設定「德化宮科目」「基金會科目」），交通、雜支等要自己選；有預設的只有財務能改（v6.7）
 var ENTITIES = ['德化宮', '基金會'];
+var ENT_IDS = { '德化宮': '14537931', '基金會': '60899165' };   // 統編：會計核對發票抬頭用
 function entOfCat_(cat) {
   var m = cfg_().entCats;
   return ENTITIES.filter(function (k) { return m[k].indexOf(cat) >= 0; })[0] || '';
@@ -1251,17 +1287,34 @@ function entOfCat_(cat) {
 // v6.7：有預設主體的科目，只有財務（核對權限）可以改成另一個主體；交通、雜支等沒有預設的照選的
 function entPick_(want, cat, caps) {
   var def = entOfCat_(cat);
-  if (def && !caps.check) return def;
+  if (def && !caps.fin) return def;
   return ENTITIES.indexOf(want) >= 0 ? want : def;
 }
-var CASH_SPENT = { '支出': ['已核准', '待核對', '已核對'], '代墊': ['待核對', '已核對'] };
-function cashCaps_(role) {
-  var adm = role === '管理者';
+var CASH_SPENT = { '支出': ['已核准', '待核對', '待補件', '已核對'], '代墊': ['待核對', '待補件', '已核對'] };
+// v7.9 財務分職務：出納＝撥款、財務直付付款、收入點收和存銀行；會計＝核對、退回補件、改主體、收據號碼
+// 管理者（含秘書）兩種都有，可以當職務代理人；人員分頁寫「財務」（沒分職務）的也兩種都有
+function cashCaps_(me) {
+  var role = me.role, adm = role === '管理者', fin = role === '財務', duty = fin ? (me.title || '') : '';
+  var pay = adm || (fin && duty !== '會計'), acct = adm || (fin && duty !== '出納');
   return {
-    spend: adm || role === '組長', advance: adm || role === '組長' || role === '組員', fund: adm || role === '財務',
-    direct: adm || role === '財務', request: adm || role === '組長' || role === '組員',
-    approve: role === '執行長', check: adm || role === '財務', repay: adm || role === '組長', all: role !== '組員' && role !== HELPER_ROLE
+    spend: adm || role === '組長', advance: adm || role === '組長' || role === '組員', fund: pay,
+    direct: pay, request: adm || role === '組長' || role === '組員', fin: adm || fin, duty: duty,
+    approve: role === '執行長', check: acct, repay: adm || role === '組長', all: role !== '組員' && role !== HELPER_ROLE,
+    income: adm || role === '組長' || role === '組員'
   };
+}
+// 財務職務的人（推播用）：出納或會計；沒分職務的財務兩邊都收
+function finNames_(duty) {
+  return users_().filter(function (u) { return u.enabled && u.role === '財務' && (!u.title || u.title === duty); }).map(function (u) { return u.name; });
+}
+// v7.9 防重複送出：同一個人 2 分鐘內送出一樣的單（網路慢、按了兩次）。建立時間只到分鐘，所以抓 3 分鐘內
+function dupCheck_(rows, me, same) {
+  var now = Date.now();
+  var hit = rows.filter(function (x) {
+    var t = new Date(String(x.created || '').replace(/^'/, '').replace(' ', 'T') + ':00+08:00').getTime();
+    return x.by === me && now - t < 3 * 60000 && same(x);
+  }).pop();
+  if (hit) throw new Error('剛剛已經送出一樣的單（' + hit.id + '），不用再送；請重新整理確認');
 }
 function num_(v) { return Number(String(v).replace(/[^\d.-]/g, '')) || 0; }
 function cashRows_() {
@@ -1271,7 +1324,7 @@ function cashRows_() {
     return { row: i + 2, id: r[0], created: r[1], date: normDate_(r[2]), type: r[3], amount: num_(r[4]),
              cat: r[5], note: r[6], by: r[7], photos: phs_([r[8], r[9], r[10]]), status: r[11],
              apprAmt: r[12], apprBy: r[13], apprAt: r[14], checkBy: r[15], checkAt: r[16], repaidAt: r[17], remark: r[18], pr: r[19], ent: r[20] || entOfCat_(r[5]),
-             final: r[21] === '是', payBy: r[22], payAt: r[23], payPhotos: phs_([r[24]]) };
+             final: r[21] === '是', payBy: r[22], payAt: r[23], payPhotos: phs_([r[24]]), accepted: r[25], ask: r[26] };
   }).filter(function (x) { return x.id; });
 }
 var PREQ_COLS = 24;
@@ -1306,9 +1359,18 @@ function cashSum_(all) {
     var d = cashDelta_(e), k = e.ent || '未指定';
     if (!d) return;
     total += d; bal[k] = (bal[k] || 0) + d;
-    if (e.status === '待核對') pend[k] = (pend[k] || 0) - d;
+    if (e.status === '待核對' || e.status === '待補件') pend[k] = (pend[k] || 0) - d;
   });
   return { total: total, bal: bal, pend: pend };
+}
+// v7.9 核對前要有的憑證：收據（發票）一定要；財務付款的請款還要匯款單
+function cashDocsOk_(e, nRc, nSlip) { return nRc > 0 && (!(e.type === '直付' && e.payBy) || nSlip > 0); }
+function cashMissing_(e) {
+  if (['撥入', '繳回'].indexOf(e.type) >= 0) return '';
+  var m = [];
+  if (!e.photos.length) m.push('缺收據／發票照片');
+  if (e.type === '直付' && e.payBy && !e.payPhotos.length) m.push('缺匯款單');
+  return m.join('、');
 }
 function preqData_() { return cache_(CK.preq, function () { return preqRows_().slice(-200); }); }
 function cashBig_(amount, cat) { var c = cfg_(); return amount > c.cashLimit && c.cashExempt.indexOf(cat) < 0; }
@@ -1360,21 +1422,22 @@ function newId_(prefix, rows) {
 }
 
 function cash_(b) {
-  var me = auth_(b.u), caps = cashCaps_(me.role), c = cfg_(), op = b.op;
+  var me = auth_(b.u), caps = cashCaps_(me), c = cfg_(), op = b.op;
   if (op === 'list') {
     var d = cashData_(), rows = d.rows.slice().reverse(), pr = preqData_().slice().reverse();
     if (!caps.all) rows = rows.filter(function (e) { return e.by === me.name; });   // v7.0：請購（含核准結果）大家都看得到，帳本仍只看自己的
     rows.forEach(function (e) { delete e.row; }); pr.forEach(function (e) { delete e.row; e.claimed = d.prSum[e.id] || 0; });
     return { me: { name: me.name, role: me.role }, caps: caps, balance: caps.all ? d.balance : null, low: c.cashLow,
              bal: caps.all ? d.bal : null, pend: caps.all ? d.pend : null, quota: c.cashQuota, ents: ENTITIES, entCats: c.entCats,
-             limit: c.cashLimit, exempt: c.cashExempt, cats: c.cashCats, today: day_(0), rows: rows, preqs: pr };
+             limit: c.cashLimit, exempt: c.cashExempt, cats: c.cashCats, today: day_(0), rows: rows, preqs: pr,
+             quoteMin: c.quoteMin, payDays: c.payDays, entIds: ENT_IDS, inc: incList_(me, caps, c) };
   }
   var lock = LockService.getScriptLock();
   lock.waitLock(10000);
   try {
     var before = cashData_().bal, now = new Date(), stamp = "'" + fmt_(now, 'yyyy-MM-dd HH:mm');
-    var res = /^p/.test(op) ? preqWrite_(b, me, caps, c, stamp) : cashWrite_(b, me, caps, c, ensureHeader_('cash'), now, stamp);
-    bust_(['cash', 'preq', 'photos', 'repairs']);
+    var res = /^p/.test(op) ? preqWrite_(b, me, caps, c, stamp) : /^i/.test(op) ? incWrite_(b, me, caps, c, stamp) : cashWrite_(b, me, caps, c, ensureHeader_('cash'), now, stamp);
+    bust_(['cash', 'preq', 'photos', 'repairs', 'inc']);
     var after = cashSum_(cashRows_());
     ENTITIES.forEach(function (k) {
       if ((before[k] || 0) >= c.cashLow && after.bal[k] < c.cashLow)
@@ -1408,7 +1471,9 @@ function preqWrite_(b, me, caps, c, stamp) {
     var ent = entPick_(b.ent, cat, caps);
     if (!ent) throw new Error('請選擇主體（德化宮或基金會）');
     var quotes = Array.isArray(b.quotes) ? b.quotes : [], reason = String(b.reason || '').trim().slice(0, 200);
-    if (quotes.length < 2 && !reason) throw new Error('請附至少 2 家報價；只有 1 家或沒有報價，請填原因');
+    // v7.9 依帳務作業：報價門檻（預設 5,000）以上才要 2～3 家報價
+    if (est >= c.quoteMin && quotes.length < 2 && !reason) throw new Error(money_(c.quoteMin) + ' 元以上請附 2～3 家報價；只有 1 家或沒有報價，請填原因');
+    dupCheck_(preqRows_(), me.name, function (x) { return x.item === item && x.est === est && x.status !== '作廢'; });
     var rep = String(b.repair || ''), repair = null;
     if (rep) { repair = repairRows_().filter(function (x) { return x.id === rep; })[0]; if (!repair) throw new Error('找不到報修單 ' + rep); }
     var sgId = String(b.sign || ''), sg = null;
@@ -1514,16 +1579,18 @@ function cashWrite_(b, me, caps, c, sh, now, stamp) {
       if (!ent) throw new Error('「' + cat + '」要選主體：德化宮或基金會');
       status = type === '支出' ? '待核對' : type === '代墊' ? '待還款' : '已付款';
     } else throw new Error('類型錯誤');
+    var crow = cashRows_();
+    dupCheck_(crow, me.name, function (x) { return x.type === type && x.amount === amount && x.note === note && x.status !== '作廢'; });
     var links = savePhotos_(photos, me.name, '收據');
-    var id = newId_('C', cashRows_());
-    sh.appendRow([id, stamp, "'" + date, type, amount, cat, note, me.name, links[0], links[1], links[2], status, '', '', '', '', '', '', '', prId, ent, pr ? '是' : '', '', '', '']);
+    var id = newId_('C', crow);
+    sh.appendRow([id, stamp, "'" + date, type, amount, cat, note, me.name, links[0], links[1], links[2], status, '', '', '', '', '', '', '', prId, ent, pr ? '是' : '', '', '', '', '', '']);
     if (pr) prLink_(pr, id, true);
     log_(me.name, '財務' + type, ent + ' ' + money_(amount) + ' ' + cat + ' ' + note + '（' + status + '）' + (prId ? ' 請購 ' + prId : ''));
     var t = money_(amount) + ' 元', over = pr && amount > pr.est ? '\n⚠️ 超過請購預估 ' + money_(pr.est) + ' 元' : '';
     if (type === '撥入') cashNotify_('💰 ' + ent + '零用金撥入 ' + t, me.name + (note ? '：' + note : ''), ['組長', '管理者']);
     else if (type === '繳回') cashNotify_('↩️ ' + ent + '零用金繳回 ' + t, me.name + (note ? '：' + note : ''), ['組長', '財務', '管理者']);
-    else if (type === '直付') cashNotify_('🏦 財務直付 ' + t, cat + '・' + note + over, ['管理者'].concat(pr ? ['組長'] : []), pr ? [pr.by] : []);
-    else cashNotify_('🧾 ' + me.name + ' ' + type + ' ' + t + '（' + ent + '）', cat + '・' + note + (links[0] ? '' : '（沒有收據照片）') + over, ['財務', '管理者']);
+    else if (type === '直付') cashNotify_('🏦 財務直付 ' + t, cat + '・' + note + over, ['管理者'].concat(pr ? ['組長'] : []), (pr ? [pr.by] : []).concat(finNames_('會計')));
+    else cashNotify_('🧾 ' + me.name + ' ' + type + ' ' + t + '（' + ent + '）', cat + '・' + note + (links[0] ? '' : '（沒有收據照片）') + over, ['管理者'], finNames_('會計'));
     return { id: id, status: status };
   }
 
@@ -1532,10 +1599,11 @@ function cashWrite_(b, me, caps, c, sh, now, stamp) {
   var amt = money_(e.amount) + ' 元';
   // v7.7 財務直付的請款：財務付款後按「已付款」，附匯款單
   if (op === 'cpay') {
-    if (!caps.direct) throw new Error('只有財務可以登記付款');
+    if (!caps.direct) throw new Error('只有出納可以登記付款');
     if (e.type !== '直付' || e.status !== '待付款') throw new Error('這筆不是待付款的請款');
     var pl = savePhotos_(Array.isArray(b.photos) ? b.photos : [], me.name, '匯款單').filter(String);
     var st2 = e.photos.length ? '待核對' : '待收據';
+    if (st2 === '待核對') cashNotify_('🧾 待核對：' + e.note + ' ' + amt, me.name + ' 已付款' + (pl.length ? '' : '（還沒有匯款單）'), [], finNames_('會計'));
     sh.getRange(e.row, 3).setValue("'" + day_(0));
     sh.getRange(e.row, 12).setValue(st2);
     sh.getRange(e.row, 23, 1, 3).setValues([[me.name, stamp, pl.join('\n')]]);
@@ -1556,8 +1624,45 @@ function cashWrite_(b, me, caps, c, sh, now, stamp) {
     var st3 = e.status === '待收據' ? '待核對' : e.status;
     if (st3 !== e.status) sh.getRange(e.row, 12).setValue(st3);
     log_(me.name, '補收據', e.by + ' ' + amt + ' ' + e.note + '（' + add.length + ' 張）');
-    cashNotify_('🧾 已補收據：' + e.note + ' ' + amt, me.name + ' 補了 ' + add.length + ' 張', ['財務']);
+    if (e.status === '待補件' && cashDocsOk_(e, e.photos.length + add.length, e.payPhotos.length)) { st3 = '待核對'; sh.getRange(e.row, 12).setValue(st3); }
+    cashNotify_('🧾 已補收據：' + e.note + ' ' + amt, me.name + ' 補了 ' + add.length + ' 張', [], finNames_('會計'));
     return { status: st3 };
+  }
+  // v7.9 補匯款單：出納付款後才拿到匯款單，或會計退回補件；已核對的也可以補（不改狀態）
+  if (op === 'cslip') {
+    if (!caps.direct) throw new Error('只有出納可以補匯款單');
+    if (e.type !== '直付' || !e.payBy) throw new Error('這筆不是財務付款的請款');
+    var sl = Array.isArray(b.photos) ? b.photos : [];
+    if (!sl.length) throw new Error('請拍匯款單');
+    if (e.payPhotos.length + sl.length > CONFIG.MAX_PHOTOS) throw new Error('匯款單最多 ' + CONFIG.MAX_PHOTOS + ' 張');
+    var sp = savePhotos_(sl, me.name, '匯款單').filter(String).join('\n').split('\n');
+    ensureHeader_('cash').getRange(e.row, 25).setValue(e.payPhotos.concat(sp).join('\n'));
+    var st4 = e.status;
+    if (e.status === '待補件' && cashDocsOk_(e, e.photos.length, e.payPhotos.length + sp.length)) { st4 = '待核對'; sh.getRange(e.row, 12).setValue(st4); }
+    log_(me.name, '補匯款單', e.by + ' ' + amt + ' ' + e.note);
+    if (st4 === '待核對') cashNotify_('🧾 已補匯款單：' + e.note + ' ' + amt, '可以核對了', [], finNames_('會計'));
+    return { status: st4 };
+  }
+  // v7.9 會計退回補件：缺收據、缺匯款單、抬頭統編不對…寫清楚缺什麼
+  if (op === 'cask') {
+    if (!caps.check) throw new Error('只有會計可以退回補件');
+    if (e.status !== '待核對') throw new Error('這筆是「' + e.status + '」，不能退回補件');
+    if (!note) throw new Error('請寫缺什麼（例如：缺匯款單、發票抬頭不對）');
+    sh.getRange(e.row, 12).setValue('待補件');
+    ensureHeader_('cash').getRange(e.row, 27).setValue(note + '（' + me.name + ' ' + String(stamp).slice(1) + '）');
+    log_(me.name, '退回補件', e.by + ' ' + amt + ' ' + e.note + '（' + note + '）');
+    var who = [e.by].concat(e.payBy ? finNames_('出納').concat([e.payBy]) : []);
+    cashNotify_('📎 請補件：' + e.note + ' ' + amt, me.name + '：' + note, [], who);
+    return { status: '待補件' };
+  }
+  // 補件不是照片的（例如抬頭要重開）：經手人、組長、出納按「補好了」送回核對
+  if (op === 'cdone') {
+    if (!(e.by === me.name || caps.direct || caps.repay)) throw new Error('只有經手人、組長、出納可以送回核對');
+    if (e.status !== '待補件') throw new Error('這筆不是待補件');
+    sh.getRange(e.row, 12).setValue('待核對');
+    log_(me.name, '補件完成', e.by + ' ' + amt + ' ' + e.note + (note ? '（' + note + '）' : ''));
+    cashNotify_('🧾 補件完成，請核對：' + e.note + ' ' + amt, me.name + (note ? '：' + note : ''), [], finNames_('會計'));
+    return { status: '待核對' };
   }
   if (op === 'repay') {
     if (!caps.repay) throw new Error('只有組長可以登記還款');
@@ -1569,8 +1674,13 @@ function cashWrite_(b, me, caps, c, sh, now, stamp) {
     return { status: '待核對' };
   }
   if (op === 'check') {
-    if (!caps.check) throw new Error('只有財務可以核對');
+    if (!caps.check) throw new Error('只有會計可以核對');
     if (e.status !== '待核對') throw new Error('這筆已經是「' + e.status + '」');
+    // v7.9 職責分離：付款的人、登記的人不能核對同一筆（秘書代理時也一樣）
+    if (e.payBy && e.payBy === me.name) throw new Error('這筆是你付款的，要由另一個人（會計或代理人）核對');
+    if (e.by === me.name) throw new Error('這筆是你登記的，要由另一個人核對');
+    var miss = cashMissing_(e);
+    if (miss) throw new Error('還不能核對：' + miss + '；請按「退回補件」');
     sh.getRange(e.row, 12).setValue('已核對');
     sh.getRange(e.row, 16, 1, 2).setValues([[me.name, stamp]]);
     if (ENTITIES.indexOf(b.ent) >= 0 && b.ent !== e.ent) {
@@ -1582,7 +1692,7 @@ function cashWrite_(b, me, caps, c, sh, now, stamp) {
     return { status: '已核對' };
   }
   if (op === 'ent') {
-    if (!caps.check) throw new Error('只有財務可以改主體');
+    if (!caps.check) throw new Error('只有會計可以改主體');
     if (ENTITIES.indexOf(b.ent) < 0) throw new Error('主體錯誤');
     if (e.status === '作廢') throw new Error('作廢的紀錄不用改');
     sh.getRange(e.row, 21).setValue(b.ent);
@@ -1590,7 +1700,7 @@ function cashWrite_(b, me, caps, c, sh, now, stamp) {
     return { status: e.status, ent: b.ent };
   }
   if (op === 'void') {
-    var mine = e.by === me.name && ['待核准', '已核准', '待核對', '待還款', '已入帳', '已付款', '待付款', '待收據'].indexOf(e.status) >= 0;
+    var mine = e.by === me.name && ['待核准', '已核准', '待核對', '待還款', '已入帳', '已付款', '待付款', '待收據', '待補件'].indexOf(e.status) >= 0;
     var adm = me.role === '管理者' && ['已核對', '作廢'].indexOf(e.status) < 0;
     if (!mine && !adm) throw new Error(e.status === '已核對' ? '已核對的紀錄不能作廢' : '只有登記的人可以作廢');
     if (!note) throw new Error('請填作廢原因');
@@ -1645,7 +1755,7 @@ function repair_(b) {
   if (op === 'list') {
     var rows = repairData_().slice().reverse();
     rows.forEach(function (e) { delete e.row; });
-    return { me: { name: me.name, role: me.role }, canHandle: handle, canRequest: cashCaps_(me.role).request, today: day_(0), rows: rows, locs: locsData_() };
+    return { me: { name: me.name, role: me.role }, canHandle: handle, canRequest: cashCaps_(me).request, today: day_(0), rows: rows, locs: locsData_() };
   }
   var lock = LockService.getScriptLock();
   lock.waitLock(10000);
@@ -1659,8 +1769,9 @@ function repair_(b) {
       if (!loc) throw new Error('請選地點（哪裡壞了）');
       if (area === '其他' && !more) throw new Error('選「其他」時請寫地點');
       if (!text) throw new Error('請填狀況');
-      var photos = Array.isArray(b.photos) ? b.photos : [], urgent = !!b.urgent;
-      var id = newId_('R', repairRows_()), links = savePhotos_(photos, me.name, '報修');
+      var photos = Array.isArray(b.photos) ? b.photos : [], urgent = !!b.urgent, rrows = repairRows_();
+      dupCheck_(rrows, me.name, function (x) { return x.loc === loc && x.text === text && x.status !== '取消'; });
+      var id = newId_('R', rrows), links = savePhotos_(photos, me.name, '報修');
       sh.appendRow([id, stamp, me.name, loc, text, urgent ? '緊急' : '一般', links[0], links[1], links[2], '待處理', '', stamp, '', '']);
       log_(me.name, '報修', loc + '：' + text.slice(0, 50));
       notifyTo_(c.nRepair, (urgent ? '🚨 緊急報修：' : '🔧 報修：') + loc, me.name + '：' + text.slice(0, 150) + (photos.length ? '\n附照片 ' + photos.length + ' 張' : ''),
@@ -1786,11 +1897,13 @@ function users_() {
 function readUsers_() {
   var sh = sheet_('users'), n = sh.getLastRow() - 1;
   if (n < 1) return [];
-  return sh.getRange(2, 1, n, 4).getDisplayValues().map(function (r, i) {
-    var raw = String(r[3]).trim();
+  return sh.getRange(2, 1, n, 5).getDisplayValues().map(function (r, i) {
+    var raw = String(r[3]).trim(), hidden = String(r[4]).trim() === '是';
     // v7.2「秘書」：權限跟管理者相同（程式裡當成管理者），只是不能動「管理者」本人的帳號；title 用來顯示
-    if (raw === SECRETARY) return { row: i + 2, pin: String(r[0]).trim(), name: String(r[1]).trim(), enabled: r[2] !== '否', role: '管理者', title: SECRETARY };
-    return { row: i + 2, pin: String(r[0]).trim(), name: String(r[1]).trim(), enabled: r[2] !== '否', role: ROLES.indexOf(raw) >= 0 ? raw : '組員' };
+    if (raw === SECRETARY) return { row: i + 2, pin: String(r[0]).trim(), name: String(r[1]).trim(), enabled: r[2] !== '否', role: '管理者', title: SECRETARY, hidden: hidden };
+    // v7.9「出納」「會計」：程式裡都是財務，title 分職務（出納付錢、會計核對；同一筆不能同一個人）
+    if (FIN_DUTIES.indexOf(raw) >= 0) return { row: i + 2, pin: String(r[0]).trim(), name: String(r[1]).trim(), enabled: r[2] !== '否', role: '財務', title: raw, hidden: hidden };
+    return { row: i + 2, pin: String(r[0]).trim(), name: String(r[1]).trim(), enabled: r[2] !== '否', role: ROLES.indexOf(raw) >= 0 ? raw : '組員', hidden: hidden };
   }).filter(function (u) { return u.name; });
 }
 // 登入身分：「姓名|PIN」（v6.0 起）。同一個姓名連續錯 5 次鎖 15 分鐘
@@ -1987,7 +2100,7 @@ function signNotify_(title, body, roles, names, except) {
 function signSlot_(me, x) {
   if (x.status !== '會簽中' || x.by === me.name) return '';
   if (me.role === '組長' && !x.lead.res) return 'lead';
-  if (me.role === '財務' && !x.fin.res) return 'fin';
+  if (me.role === '財務' && me.title !== '出納' && !x.fin.res) return 'fin';   // v7.9 財務會簽由會計簽（出納不簽）
   return '';
 }
 function signTodo_(me) {
@@ -2005,7 +2118,7 @@ function sign_(b) {
   if (op === 'list') {
     var rows = signRows_().slice(-150).reverse().map(function (x) { var y = {}; for (var k in x) if (k !== 'row') y[k] = x[k]; y.slot = signSlot_(me, x); return y; });
     return { me: { name: me.name, role: me.role }, canAdd: SIGN_ROLES.indexOf(me.role) >= 0, canDecide: me.role === '執行長',
-             canPreq: cashCaps_(me.role).request, ents: ENTITIES, today: day_(0), rows: rows };
+             canPreq: cashCaps_(me).request, ents: ENTITIES, today: day_(0), rows: rows };
   }
   var lock = LockService.getScriptLock();
   lock.waitLock(10000);
@@ -2026,7 +2139,7 @@ function sign_(b) {
       var id = newId_('S', signRows_());
       // 沒有別的組長（或沒有財務）可以會簽時，那一欄直接標「免」
       var us = users_().filter(function (u) { return u.enabled && u.name !== me.name; });
-      var noLead = !us.some(function (u) { return u.role === '組長'; }), noFin = !us.some(function (u) { return u.role === '財務'; });
+      var noLead = !us.some(function (u) { return u.role === '組長'; }), noFin = !us.some(function (u) { return u.role === '財務' && u.title !== '出納'; });
       var lead = noLead ? ['', '免', me.role === '組長' ? '申請人是組長' : '沒有組長帳號', stamp] : ['', '', '', ''];
       var fin = noFin ? ['', '免', '沒有財務帳號', stamp] : ['', '', '', ''];
       var status = noLead && noFin ? '待核示' : '會簽中';
@@ -2096,6 +2209,14 @@ function prLink_(pr, id, final) {
   ps.getRange(pr.row, 17).setValue(ids.join(','));
   if (final) ps.getRange(pr.row, 13).setValue('已採購');
 }
+// v7.9 固定付款日：下一個付款日（今天剛好是付款日就是今天）
+function payDay_(days) {
+  if (!days || !days.length) return '';
+  var t = day_(0), y = +t.slice(0, 4), m = +t.slice(5, 7), d = +t.slice(8, 10), ds = days.slice().sort(function (a, b) { return a - b; });
+  var hit = ds.filter(function (x) { return x >= d; })[0];
+  if (!hit) { hit = ds[0]; m++; if (m > 12) { m = 1; y++; } }
+  return m + '/' + hit;
+}
 var CLAIM_TYPE = { '零用金': '支出', '代墊': '代墊', '財務直付': '直付' };
 function claimWrite_(b, me, caps, c, sh, stamp, note) {
   var pr = preqRows_().filter(function (x) { return x.id === String(b.pr || ''); })[0];
@@ -2109,6 +2230,7 @@ function claimWrite_(b, me, caps, c, sh, stamp, note) {
   var amount = Math.round(Number(b.amount));
   if (!(amount > 0 && amount <= 10000000)) throw new Error('請填實際金額');
   var used = prCheck_(pr, amount);
+  if (!b.accepted) throw new Error('請先確認已驗收（貨品、工程確認無誤）再請款');
   var date = type === '直付' ? day_(0) : (normDate_(b.date) || day_(0));
   if (date > day_(0)) throw new Error('日期不能是未來');
   // 從「轉請款」的請購單帶收據照片（v7.7 上線時，把當成請購開的請款單轉過來）
@@ -2119,16 +2241,18 @@ function claimWrite_(b, me, caps, c, sh, stamp, note) {
     links = phPack_(from.quotes);
   } else links = savePhotos_(Array.isArray(b.photos) ? b.photos : [], me.name, '收據');
   var final = !!b.final, status = type === '支出' ? '待核對' : type === '代墊' ? '待還款' : '待付款';
-  var id = newId_('C', cashRows_());
+  var crow = cashRows_();
+  dupCheck_(crow, me.name, function (x) { return x.pr === pr.id && x.amount === amount && x.status !== '作廢'; });
+  var id = newId_('C', crow);
   sh = ensureHeader_('cash');
-  sh.appendRow([id, stamp, "'" + date, type, amount, pr.cat, (note || pr.item).slice(0, 200), me.name, links[0], links[1], links[2], status, '', '', '', '', '', '', '', pr.id, pr.ent, final ? '是' : '', '', '', '']);
+  sh.appendRow([id, stamp, "'" + date, type, amount, pr.cat, (note || pr.item).slice(0, 200), me.name, links[0], links[1], links[2], status, '', '', '', '', '', '', '', pr.id, pr.ent, final ? '是' : '', '', '', '', '已驗收（' + me.name + '）', '']);
   prLink_(pr, id, final);
   if (from) { var ps = sheet_('preq'); ps.getRange(from.row, 13).setValue('已轉請款'); ps.getRange(from.row, 17).setValue(id); }
   var left = pr.appr - used - amount;
   log_(me.name, '請款', pr.item + ' ' + money_(amount) + ' 元（' + method + (final ? '，最後一筆' : '') + '）請購 ' + pr.id);
   var t = money_(amount) + ' 元', info = '核准 ' + money_(pr.appr) + '、累計請款 ' + money_(used + amount) + (final ? '（結案）' : '');
-  if (type === '直付') cashNotify_('💳 待付款：' + pr.item + ' ' + t + '（' + pr.ent + '）', me.name + ' 請款・' + info + (links[0] ? '' : '\n還沒有收據'), ['財務'], []);
-  else cashNotify_('🧾 ' + me.name + ' ' + type + ' ' + t + '（' + pr.ent + '）', pr.item + '・' + info + (links[0] ? '' : '（沒有收據照片）'), ['財務', '管理者']);
+  if (type === '直付') cashNotify_('💳 待付款：' + pr.item + ' ' + t + '（' + pr.ent + '）', me.name + ' 請款・' + info + '\n預定付款日 ' + payDay_(c.payDays) + '（可以馬上付）' + (links[0] ? '' : '\n還沒有收據'), [], finNames_('出納'));
+  else cashNotify_('🧾 ' + me.name + ' ' + type + ' ' + t + '（' + pr.ent + '）', pr.item + '・' + info + (links[0] ? '' : '（沒有收據照片）'), ['管理者'], finNames_('會計'));
   return { id: id, status: status, left: left };
 }
 
@@ -2136,7 +2260,7 @@ function claimWrite_(b, me, caps, c, sh, stamp, note) {
 // ===== v7.8 出勤紀錄、補登 =====
 // 簽到退紀錄第 11–14 欄：原因｜狀態（已撤銷＝不算）｜補登編號｜離開時間（補出勤用）
 // 類型「補出勤」：只算出勤天數、不算時數；時間、離開時間只是參考
-var FIX_KINDS = ['補簽到', '補簽退', '補出勤'];
+var FIX_KINDS = ['補簽到', '補簽退', '補出勤', '更正簽到', '更正簽退'];   // v7.9 更正：原本的紀錄標「已更正」（不刪），寫一筆新的時間
 var ATT_FULL = ['組長', '管理者', '執行長', '財務'];   // 看得到全組簽到退時間；其他人只看得到自己的時間和大家的排班
 function secOf_(t) {
   var m = String(t || '').match(/(\d{1,2}):(\d{2})(?::(\d{2}))?/);
@@ -2151,7 +2275,7 @@ function clockAll_(from, to) {
   if (n < 1) return out;
   ck.getRange(2, 1, n, 14).getDisplayValues().forEach(function (r, i) {
     var d = normDate_(r[0]);
-    if (!d || !r[2] || r[11] === '已撤銷' || (from && d < from) || (to && d > to)) return;
+    if (!d || !r[2] || /^已(撤銷|更正)/.test(r[11]) || (from && d < from) || (to && d > to)) return;
     out.push({ row: i + 2, date: d, time: r[1], sec: secOf_(r[1]), name: r[2], type: r[3], mark: r[4], reason: r[10], fixId: r[12], leave: r[13] });
   });
   return out;
@@ -2188,12 +2312,23 @@ function fixCheck_(who, kind, dates) {
     if (!x) return;
     if ((kind === '補簽到' && x.in !== null) || (kind === '補簽退' && x.out !== null) || (kind === '補出勤' && (x.in !== null || x.day))) bad.push(d.slice(5).replace('-', '/'));
   });
+  if (/^更正/.test(kind)) {   // 更正：那天要本來就有簽到（或簽退）才能改
+    var none = dates.filter(function (d) { var x = have[d + '|' + who]; return !x || (kind === '更正簽到' ? x.in === null : x.out === null); });
+    if (none.length) throw new Error(who + ' 這幾天沒有' + kind.slice(2) + '紀錄，請用「補' + kind.slice(2) + '」：' + none.map(function (d) { return d.slice(5).replace('-', '/'); }).join('、'));
+    return;
+  }
   if (bad.length) throw new Error(who + ' 這幾天已經有' + (kind === '補簽退' ? '簽退' : '出勤') + '紀錄：' + bad.join('、') + '（不用再補）');
 }
 function fixWrite_(f, mark) {
   var sh = ensureHeader_('clock'), now = new Date(), rows = [];
+  if (/^更正/.test(f.kind)) {   // 原本那天、同類型的紀錄標「已更正:編號」，撤銷時可以還原
+    var t0 = f.kind.slice(2), n0 = sh.getLastRow() - 1;
+    if (n0 > 0) sh.getRange(2, 1, n0, 12).getDisplayValues().forEach(function (r, i) {
+      if (f.dates.indexOf(normDate_(r[0])) >= 0 && r[2] === f.who && r[3] === t0 && !/^已(撤銷|更正)/.test(r[11])) sh.getRange(i + 2, 12).setValue('已更正:' + f.id);
+    });
+  }
   f.dates.forEach(function (d) {
-    var type = f.kind === '補簽到' ? '簽到' : f.kind === '補簽退' ? '簽退' : '補出勤';
+    var type = /簽到$/.test(f.kind) ? '簽到' : /簽退$/.test(f.kind) ? '簽退' : '補出勤';
     rows.push(["'" + d, f.time ? "'" + f.time + ':00' : '', f.who, type, mark, '', '', '', '', now, f.reason, '', f.id, f.leave ? "'" + f.leave : '']);
   });
   if (rows.length) sh.getRange(sh.getLastRow() + 1, 1, rows.length, 14).setValues(rows);
@@ -2203,7 +2338,7 @@ function fixWrite_(f, mark) {
 function att_(b) {
   var me = auth_(b.u), op = b.op;
   if (me.role === HELPER_ROLE) throw new Error('住廟輪值帳號沒有出勤紀錄');
-  var staff = users_().filter(function (u) { return u.enabled && (u.role === '組員' || u.role === '組長'); }).map(function (u) { return u.name; });
+  var staff = users_().filter(function (u) { return listed_(u) && (u.role === '組員' || u.role === '組長'); }).map(function (u) { return u.name; });
   var full = ATT_FULL.indexOf(me.role) >= 0, approver = me.role === '組長' || me.role === '管理者';
   if (op === 'month') {
     var mon = /^\d{4}-\d{2}$/.test(String(b.month)) ? String(b.month) : day_(0).slice(0, 7);
@@ -2285,7 +2420,10 @@ function att_(b) {
       if (!fixCanApprove_(me, x.who)) throw new Error('只有組長、管理者可以撤銷補登');
       if (!note) throw new Error('請填撤銷原因');
       var ck = sheet_('clock'), nn = ck.getLastRow() - 1, k = 0;
-      if (nn > 0) ck.getRange(2, 13, nn, 1).getDisplayValues().forEach(function (r, i) { if (r[0] === x.id) { ck.getRange(i + 2, 12).setValue('已撤銷'); k++; } });
+      if (nn > 0) ck.getRange(2, 12, nn, 2).getDisplayValues().forEach(function (r, i) {
+        if (r[1] === x.id) { ck.getRange(i + 2, 12).setValue('已撤銷'); k++; }
+        else if (r[0] === '已更正:' + x.id) ck.getRange(i + 2, 12).setValue('');   // v7.9 撤銷更正：原本的時間恢復
+      });
       sh.getRange(x.row, 10).setValue('已撤銷');
       sh.getRange(x.row, 13).setValue('撤銷：' + note + '（' + me.name + ' ' + String(stamp).slice(1) + '）');
       bust_(['clock']);
@@ -2300,4 +2438,236 @@ function att_(b) {
     }
     throw new Error('未知的操作');
   } finally { lock.releaseLock(); }
+}
+
+// ===== v7.9 收入（現場）=====
+// 組員、組長登記現場收到的錢 → 會計在天人橋開收據、把號碼填回來（現場可以照號碼寫紙本收據）
+// → 現金由出納點收 → 不定期存銀行（可以多筆一起存，附存款單）→ 會計核對
+// 匯款進來的不用點收、存入，開完收據就等會計核對。功德箱等「要見證」的項目，要另一個人按「見證確認」
+// 收入轉入零用金：出納、會計、執行長都同意才寫一筆「撥入」；只能補到額度為止，德化宮→德化宮、德筠書院→基金會
+var INC_COLS = 37;
+var INC_ENT = { '德化宮': '德化宮', '德筠書院': '基金會' };   // 收入帳戶 → 零用金主體
+var INC_SEED = [
+  ['德化宮', '功德箱', '', '是', '是', '是', '開箱點算，兩人見證'],
+  ['德化宮', '德化基金', '', '是', '', '是', '各壇月收'],
+  ['德化宮', '生命禮儀', '祖師祠入塔,花圈奠儀', '是', '', '是', '祖師祠、塔位維運、臨終關懷'],
+  ['德化宮', '伙食回饋', '', '是', '', '是', '來訪、住宿的用餐回饋'],
+  ['德化宮', '其他', '', '否', '', '是', '例如在場賣農產品；說明必填；不開捐款收據'],
+  ['德筠書院', '一般／隨喜功德', '', '是', '', '是', '道親隨喜'],
+  ['德筠書院', '建廟', '', '是', '', '是', '指定建廟'],
+  ['德筠書院', '印善書', '', '是', '', '是', '指定印善書（內部印製）'],
+  ['德筠書院', '助班／助道', '', '是', '', '是', '班程期間收的助班費'],
+  ['德筠書院', '指定專款', '緬甸道務基金,尼泊爾道務基金,金門道務基金,社育基金', '是', '', '是', '指定助辦']
+];
+function incItems_() {
+  return cache_(CK.incItems, function () {
+    var sh = sheet_('incItems');
+    if (sh.getLastRow() < 2) sh.getRange(2, 1, INC_SEED.length, 7).setValues(INC_SEED);
+    return sh.getRange(2, 1, sh.getLastRow() - 1, 7).getDisplayValues().filter(function (r) { return r[0] && r[1] && r[5] !== '否'; }).map(function (r) {
+      return { acct: r[0].trim(), item: r[1].trim(), subs: splitList_(r[2]), receipt: r[3] !== '否', witness: r[4] === '是', note: r[6] };
+    });
+  });
+}
+function incItemOf_(acct, item) { return incItems_().filter(function (x) { return x.acct === acct && x.item === item; })[0]; }
+function incRows_() {
+  var sh = sheet_('inc'), n = sh.getLastRow() - 1;
+  if (n < 1) return [];
+  return sh.getRange(2, 1, n, INC_COLS).getDisplayValues().map(function (r, i) {
+    return { row: i + 2, id: r[0], created: r[1], date: normDate_(r[2]), acct: r[3], item: r[4], sub: r[5], amount: num_(r[6]), method: r[7],
+             donor: r[8], contact: r[9], area: r[10], note: r[11], photos: phs_([r[12], r[13], r[14]]), by: r[15], status: r[16],
+             rno: r[17], rnoBy: r[18], rnoAt: r[19], witBy: r[20], witAt: r[21], colBy: r[22], colAt: r[23], depBy: r[24], depAt: r[25], depSlip: phs_([r[26]]),
+             chkBy: r[27], chkAt: r[28], trAmt: num_(r[29]), trStatus: r[30], trBy: r[31], trCashier: r[32], trAcct: r[33], trCeo: r[34], trCash: r[35], remark: r[36] };
+  }).filter(function (x) { return x.id; });
+}
+function incData_() { return cache_(CK.inc, function () { return incRows_().slice(-400); }); }
+// 這筆還缺什麼（依序）：見證 → 收據號碼 → 點收 → 存入 → 核對
+function incNeed_(x) {
+  var it = incItemOf_(x.acct, x.item) || { receipt: true, witness: false }, cash = x.method !== '匯款', left = x.amount - (x.trStatus === '已轉入' ? x.trAmt : 0);
+  return {
+    wit: it.witness && !x.witBy, rc: it.receipt && !x.rno, col: cash && !x.colBy,
+    dep: cash && !!x.colBy && !x.depBy && left > 0 && x.trStatus !== '待核准', left: left, receipt: it.receipt
+  };
+}
+function incStage_(x) {
+  if (x.status === '作廢') return '作廢';
+  if (x.chkBy) return '已核對';
+  var n = incNeed_(x);
+  if (n.wit) return '待見證';
+  if (n.col) return '待點收';
+  if (n.rc) return '待開收據';
+  if (x.trStatus === '待核准') return '轉入核准中';
+  if (n.dep) return '待存入';
+  return '待核對';
+}
+function incSetStage_(x) { sheet_('inc').getRange(x.row, 17).setValue(incStage_(x)); }
+function incList_(me, caps, c) {
+  try {
+    var rows = incData_().slice().reverse();
+    if (!caps.all) rows = rows.filter(function (x) { return x.by === me.name || (x.status !== '作廢' && incNeed_(x).wit); });   // 組員也看得到要見證的
+    return { items: incItems_(), areas: c.incAreas, ents: INC_ENT, can: { add: caps.income, rc: caps.check, col: caps.direct, chk: caps.check, ceo: caps.approve },
+             rows: rows.map(function (x) { var y = {}; for (var k in x) if (k !== 'row') y[k] = x[k]; y.need = incNeed_(x); y.stage = incStage_(x); return y; }) };
+  } catch (e) { return { items: [], areas: [], rows: [], can: {}, err: e.message }; }
+}
+function incNotify_(title, body, names, roles) { notifyTo_(cfg_().nInc, title, body, roles || [], names); }
+function incWrite_(b, me, caps, c, stamp) {
+  var op = b.op, note = String(b.note || '').trim().slice(0, 200), sh = ensureHeader_('inc');
+  if (op === 'iadd') {
+    if (!caps.income) throw new Error('組員、組長可以登記收入');
+    var acct = String(b.acct || ''), item = String(b.item || ''), it = incItemOf_(acct, item);
+    if (!it) throw new Error('請選收入項目');
+    var sub = String(b.sub || '').trim().slice(0, 40);
+    if (it.subs.length && it.subs.indexOf(sub) < 0) throw new Error('請選「' + item + '」的細項');
+    var amount = Math.round(Number(b.amount));
+    if (!(amount > 0 && amount <= 100000000)) throw new Error('請填金額');
+    var method = b.method === '匯款' ? '匯款' : '現金';
+    var date = normDate_(b.date) || day_(0);
+    if (date > day_(0)) throw new Error('日期不能是未來');
+    var donor = String(b.donor || '').trim().slice(0, 40), contact = String(b.contact || '').trim().slice(0, 60);
+    var area = c.incAreas.indexOf(b.area) >= 0 ? b.area : '';
+    if (!it.receipt && !note) throw new Error('「' + item + '」請寫說明（例如賣了什麼）');
+    if (it.receipt && !donor) throw new Error('請填捐款人（不想具名可以寫「善心人士」）');
+    var rows = incRows_();
+    dupCheck_(rows, me.name, function (x) { return x.item === item && x.amount === amount && x.donor === donor && x.status !== '作廢'; });
+    var id = newId_('I', rows), links = savePhotos_(Array.isArray(b.photos) ? b.photos : [], me.name, '收入');
+    var x = { acct: acct, item: item, amount: amount, method: method, status: '' };
+    var st = it.witness ? '待見證' : method === '現金' ? '待點收' : it.receipt ? '待開收據' : '待核對';
+    var r = [id, stamp, "'" + date, acct, item, sub, amount, method, donor, contact, area, note, links[0], links[1], links[2], me.name, st];
+    while (r.length < INC_COLS) r.push('');
+    sh.appendRow(r);
+    log_(me.name, '登記收入', acct + ' ' + item + (sub ? '（' + sub + '）' : '') + ' ' + money_(amount) + ' 元・' + method + (donor ? '・' + donor : ''));
+    var t = acct + '｜' + item + ' ' + money_(amount) + ' 元（' + method + '）';
+    if (it.receipt) incNotify_('🧾 請開收據：' + t, me.name + ' 登記' + (donor ? '・捐款人 ' + donor : '') + (contact ? '・' + contact : ''), finNames_('會計'));
+    if (method === '現金' && !it.witness) incNotify_('💵 待點收：' + t, me.name + ' 登記', finNames_('出納'));
+    if (it.witness) incNotify_('👀 請見證：' + t, me.name + ' 登記，要另一個人按「見證確認」', [], ['組長', '管理者']);
+    return { id: id, status: st };
+  }
+  var x = incRows_().filter(function (r) { return r.id === String(b.id || ''); })[0];
+  if (!x && op !== 'idep') throw new Error('找不到這筆收入，請重新整理');
+  if (x && x.status === '作廢') throw new Error('這筆已作廢');
+  var t2 = x ? x.acct + '｜' + x.item + ' ' + money_(x.amount) + ' 元' : '';
+  if (op === 'iwit') {
+    if (!caps.income) throw new Error('組員、組長可以見證');
+    if (x.by === me.name) throw new Error('見證要由登記以外的另一個人');
+    if (x.witBy) throw new Error('已經由 ' + x.witBy + ' 見證過了');
+    sh.getRange(x.row, 21, 1, 2).setValues([[me.name, stamp]]);
+    x.witBy = me.name; incSetStage_(x);
+    log_(me.name, '見證收入', t2 + '（登記：' + x.by + '）');
+    if (x.method === '現金') incNotify_('💵 待點收：' + t2, x.by + ' 登記、' + me.name + ' 見證', finNames_('出納'));
+    return { status: incStage_(x) };
+  }
+  if (op === 'irno') {
+    if (!caps.check) throw new Error('只有會計可以填收據號碼');
+    var rno = String(b.rno || '').trim().slice(0, 40);
+    if (!rno) throw new Error('請填收據號碼（天人橋）');
+    var dup = incRows_().filter(function (r) { return r.id !== x.id && r.status !== '作廢' && r.rno === rno; })[0];
+    if (dup) throw new Error('收據號碼 ' + rno + ' 已經用在 ' + dup.id + '（' + dup.item + ' ' + money_(dup.amount) + '）');
+    sh.getRange(x.row, 18, 1, 3).setValues([[rno, me.name, stamp]]);
+    log_(me.name, x.rno ? '改收據號碼' : '填收據號碼', t2 + '：' + (x.rno ? x.rno + ' → ' : '') + rno);
+    x.rno = rno; incSetStage_(x);
+    incNotify_('🧾 收據號碼 ' + rno, t2 + (x.donor ? '・' + x.donor : '') + '\n現場可以照這個號碼寫紙本收據', [x.by]);
+    return { status: incStage_(x), rno: rno };
+  }
+  if (op === 'icol') {
+    if (!caps.direct) throw new Error('只有出納可以點收');
+    var n0 = incNeed_(x);
+    if (x.method === '匯款') throw new Error('匯款不用點收');
+    if (n0.wit) throw new Error('要先有人見證');
+    if (x.colBy) throw new Error('已經由 ' + x.colBy + ' 點收');
+    if (x.by === me.name) throw new Error('自己登記的，要由另一個人點收');
+    sh.getRange(x.row, 23, 1, 2).setValues([[me.name, stamp]]);
+    if (note) sh.getRange(x.row, 37).setValue(note);
+    x.colBy = me.name; incSetStage_(x);
+    log_(me.name, '點收收入', t2 + (note ? '（' + note + '）' : ''));
+    return { status: incStage_(x) };
+  }
+  if (op === 'idep') {
+    if (!caps.direct) throw new Error('只有出納可以登記存入');
+    var ids = Array.isArray(b.ids) ? b.ids.map(String) : [], all = incRows_();
+    var list = all.filter(function (r) { return ids.indexOf(r.id) >= 0; });
+    if (!list.length) throw new Error('請勾選要存入的收入');
+    var slips = Array.isArray(b.photos) ? b.photos : [];
+    if (!slips.length) throw new Error('請拍存款單');
+    var bad = list.filter(function (r) { return r.status === '作廢' || !incNeed_(r).dep; });
+    if (bad.length) throw new Error(bad.map(function (r) { return r.item + ' ' + money_(r.amount); }).join('、') + ' 不能存入（還沒點收、已存入或轉入核准中）');
+    var ents = {}; list.forEach(function (r) { ents[r.acct] = 1; });
+    if (Object.keys(ents).length > 1) throw new Error('德化宮、德筠書院要分開存（不同帳戶）');
+    var dl = savePhotos_(slips, me.name, '存款單').filter(String).join('\n'), tot = 0, dd = normDate_(b.date) || day_(0);
+    list.forEach(function (r) { sh.getRange(r.row, 25, 1, 3).setValues([[me.name, "'" + dd, dl]]); r.depBy = me.name; incSetStage_(r); tot += incNeed_(r).left; });
+    log_(me.name, '收入存入', Object.keys(ents)[0] + ' ' + list.length + ' 筆 ' + money_(tot) + ' 元' + (note ? '（' + note + '）' : ''));
+    incNotify_('🏦 已存入 ' + Object.keys(ents)[0] + ' ' + money_(tot) + ' 元', list.length + ' 筆，請核對', finNames_('會計'));
+    return { n: list.length, total: tot };
+  }
+  if (op === 'ichk') {
+    if (!caps.check) throw new Error('只有會計可以核對');
+    if (x.chkBy) throw new Error('已經核對過了');
+    var n1 = incNeed_(x), st1 = incStage_(x);
+    if (st1 !== '待核對') throw new Error('還不能核對：目前是「' + st1 + '」');
+    if ([x.colBy, x.depBy].indexOf(me.name) >= 0) throw new Error('你點收或存入的，要由另一個人核對');
+    sh.getRange(x.row, 28, 1, 2).setValues([[me.name, stamp]]);
+    if (note) sh.getRange(x.row, 37).setValue(note);
+    x.chkBy = me.name; incSetStage_(x);
+    log_(me.name, '核對收入', t2 + (n1.receipt ? '・收據 ' + x.rno : ''));
+    return { status: '已核對' };
+  }
+  if (op === 'itr') {
+    if (!(caps.repay || caps.direct)) throw new Error('組長或出納可以申請轉入零用金');
+    var ent = INC_ENT[x.acct];
+    if (!ent) throw new Error('這個帳戶沒有對應的零用金');
+    if (x.method !== '現金' || !x.colBy || x.depBy) throw new Error('只有已點收、還沒存銀行的現金可以轉入零用金');
+    if (x.trStatus === '待核准' || x.trStatus === '已轉入') throw new Error('這筆已經' + (x.trStatus === '已轉入' ? '轉入過了' : '在核准中'));
+    var amt = Math.round(Number(b.amount)), gap = c.cashQuota[ent] - (cashData_().bal[ent] || 0);
+    if (!(amt > 0 && amt <= x.amount)) throw new Error('轉入金額要在 1～' + money_(x.amount) + ' 元之間');
+    if (amt > gap) throw new Error(ent + '零用金只差 ' + money_(Math.max(0, gap)) + ' 元到額度，最多只能轉這麼多；其他請存銀行');
+    if (!note) throw new Error('請寫原因（例如零用金不夠、急用）');
+    sh.getRange(x.row, 30, 1, 6).setValues([[amt, '待核准', me.name + '：' + note, '', '', '']]);
+    x.trStatus = '待核准'; incSetStage_(x);
+    log_(me.name, '申請收入轉入零用金', t2 + ' → ' + ent + '零用金 ' + money_(amt) + ' 元（' + note + '）');
+    incNotify_('🔁 收入轉入零用金待核准', t2 + ' → ' + ent + '零用金 ' + money_(amt) + ' 元\n' + me.name + '：' + note + '\n要出納、會計、執行長都同意', finNames_('出納').concat(finNames_('會計')), ['執行長']);
+    return { status: '待核准' };
+  }
+  if (op === 'itok' || op === 'itno') {
+    if (x.trStatus !== '待核准') throw new Error('這筆沒有待核准的轉入');
+    var slots = [['出納', 33, x.trCashier, caps.direct], ['會計', 34, x.trAcct, caps.check], ['執行長', 35, x.trCeo, caps.approve]];
+    var signed = slots.some(function (s0) { return s0[2] && s0[2].split('（')[0] === me.name; });
+    if (signed) throw new Error('你已經簽過這筆了（一個人只能簽一欄）');
+    var slot = slots.filter(function (s0) { return s0[3] && !s0[2]; })[0];
+    if (!slot) throw new Error('沒有你可以簽的欄位（出納、會計、執行長）');
+    if (op === 'itno') {
+      if (!note) throw new Error('請填不同意的原因');
+      sh.getRange(x.row, slot[1]).setValue(me.name + '（不同意：' + note + '）');
+      sh.getRange(x.row, 31).setValue('退回');
+      x.trStatus = '退回'; incSetStage_(x);
+      log_(me.name, '退回收入轉入', t2 + '（' + note + '）');
+      incNotify_('❌ 收入轉入零用金退回', t2 + '\n' + me.name + '（' + slot[0] + '）：' + note, [x.trBy.split('：')[0]]);
+      return { status: '退回' };
+    }
+    var last = slots.filter(function (s0) { return !s0[2]; }).length === 1;
+    var ent2 = INC_ENT[x.acct], gap2 = c.cashQuota[ent2] - (cashData_().bal[ent2] || 0);
+    if (last && x.trAmt > gap2) throw new Error(ent2 + '零用金現在只差 ' + money_(Math.max(0, gap2)) + ' 元到額度，請按「不同意」退回後重新申請');
+    sh.getRange(x.row, slot[1]).setValue(me.name + '（' + String(stamp).slice(1) + '）');
+    slot[2] = me.name;
+    if (last) {
+      var cs = ensureHeader_('cash'), cid = newId_('C', cashRows_());
+      var cr = [cid, stamp, "'" + day_(0), '撥入', x.trAmt, '', '由收入 ' + x.id + '（' + x.item + '）轉入', me.name, '', '', '', '已入帳', '', '', '', '', '', '', '核准：' + [x.trCashier, x.trAcct, x.trCeo, me.name].filter(String).join('、'), '', ent2];
+      while (cr.length < CASH_COLS) cr.push('');
+      cs.appendRow(cr);
+      sh.getRange(x.row, 31).setValue('已轉入'); sh.getRange(x.row, 36).setValue(cid);
+      x.trStatus = '已轉入'; incSetStage_(x);
+      log_(me.name, '收入轉入零用金', t2 + ' → ' + ent2 + ' ' + money_(x.trAmt) + ' 元（' + cid + '）');
+      incNotify_('💰 已轉入' + ent2 + '零用金 ' + money_(x.trAmt) + ' 元', '來源：' + t2 + '；出納、會計、執行長都已同意', [x.trBy.split('：')[0]].concat(finNames_('出納')), ['組長']);
+      return { status: '已轉入', cash: cid };
+    }
+    log_(me.name, '同意收入轉入（' + slot[0] + '）', t2);
+    return { status: '待核准', slot: slot[0] };
+  }
+  if (op === 'ivoid') {
+    var own = x.by === me.name && !x.colBy && !x.rno, adm2 = me.role === '管理者' && !x.chkBy;
+    if (!own && !adm2) throw new Error(x.rno || x.colBy ? '已開收據或已點收的，請管理者作廢' : '只有登記的人可以作廢');
+    if (!note) throw new Error('請填作廢原因');
+    sh.getRange(x.row, 17).setValue('作廢'); sh.getRange(x.row, 37).setValue('作廢：' + note);
+    log_(me.name, '作廢收入', t2 + '（' + note + '）');
+    if (x.rno) incNotify_('⚠️ 收入作廢（已開收據 ' + x.rno + '）', t2 + '\n' + me.name + '：' + note + '\n請在天人橋作廢這張收據', finNames_('會計'));
+    return { status: '作廢' };
+  }
+  throw new Error('未知的收入操作');
 }

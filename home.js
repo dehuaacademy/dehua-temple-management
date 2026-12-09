@@ -62,6 +62,17 @@ function goVisit() { if (ROLE === 'admin' || ROLE === 'viewer') adTabGo('visit')
 // v7.6：首頁直接進請購、代墊、簽呈
 function goPreq() { if (ROLE === 'staff') { cashWant = 'preq'; cashSeg = 'preq'; goReport('cash'); } else goCash('preq'); }
 function goBook() { if (ROLE === 'staff') { cashWant = 'book'; cashSeg = 'book'; goReport('cash'); } else goCash('book'); }
+function goInc() { if (ROLE === 'staff') { cashWant = 'inc'; cashSeg = 'inc'; goReport('cash'); } else goCash('inc'); }
+function incRows(ti, show) {
+  ti = ti || {}; var r = '';
+  if (ti.wit) r += todoRow('收入要你見證', ti.wit, 'goInc()');
+  if (show && ti.rc) r += todoRow('收入待開收據號碼', ti.rc, 'goInc()');
+  if (show && ti.col) r += todoRow('收入待點收', ti.col, 'goInc()');
+  if (show && ti.dep) r += todoRow('收入待存銀行', ti.dep, 'goInc()', nn0(ti.depAmt) + ' 元');
+  if (show && ti.chk) r += todoRow('收入待核對', ti.chk, 'goInc()');
+  if (ti.tr) r += todoRow('收入轉入零用金待你同意', ti.tr, 'goInc()');
+  return r;
+}
 function goSign() { if (ROLE === 'admin' || ROLE === 'viewer') adTabGo('sign'); else tab('sign'); }
 function signRows(sg, mine) {
   sg = sg || {}; var r = '';
@@ -85,22 +96,23 @@ function homeStaff(r) {
     if (rp.open) rows += todoRow('報修待處理', rp.open, "goLead('repair')", rp.urgent ? rp.urgent + ' 件緊急' : '');
     if (c.adv) rows += todoRow('代墊待還款', c.adv, "goLead('cash')", nn0(c.advAmt) + ' 元');
     if (c.preq) rows += todoRow('請購等執行長核准', c.preq, "goPreq()");
-    rows += signRows(t.sign, true);
+    if (c.ask) rows += todoRow('帳目要補件', c.ask, "goCash('month')");
+    rows += signRows(t.sign, true) + incRows(t.inc, false);
     h += '<div class="card todo"><h3>要處理的事</h3>' + (rows || '<div class="tnone">目前沒有待處理的事 ✓</div>') + '</div>';
-  } else if ((t.cash && (t.cash.adv || t.cash.preq || t.cash.norc)) || (t.sign && t.sign.mine)) {
+  } else if ((t.cash && (t.cash.adv || t.cash.preq || t.cash.norc || t.cash.ask)) || (t.sign && t.sign.mine) || (t.inc && t.inc.wit)) {
     h += '<div class="card todo"><h3>你的財務與簽呈</h3>'
        + (t.cash && t.cash.adv ? todoRow('代墊等組長還款', t.cash.adv, 'goBook()', nn0(t.cash.advAmt) + ' 元') : '')
-       + (t.cash && t.cash.preq ? todoRow('請購等核准', t.cash.preq, 'goPreq()') : '') + (t.cash && t.cash.norc ? todoRow('要補收據', t.cash.norc, 'goBook()') : '') + signRows(t.sign, true) + '</div>';
+       + (t.cash && t.cash.preq ? todoRow('請購等核准', t.cash.preq, 'goPreq()') : '') + (t.cash && t.cash.norc ? todoRow('要補收據', t.cash.norc, 'goBook()') : '') + (t.cash && t.cash.ask ? todoRow('帳目要補件', t.cash.ask, 'goBook()') : '') + signRows(t.sign, true) + incRows(t.inc, false) + '</div>';
   }
   $('homeTodo').innerHTML = h;
   $('homeStay').innerHTML = stayCard(r.stayToday);
   var g = ROLE === 'leader'
     ? tile('report', '事務回報', "goReport('work')") + tile('stay', '在廟人員', "goReport('stay')") + tile('visit', '來訪登記', 'goVisit()')
       + tile('tool', '報修', "goLead('repair')", (t.repair || {}).open) + tile('doc', '請購', 'goPreq()', (t.cash || {}).preq) + tile('sign', '簽呈', 'goSign()', (t.sign || {}).cosign)
-      + tile('cash', '零用金', "goCash('book')") + tile('cal', '排班', "goLead('sched')") + tile('chart', '紀錄', "goLead('log')")
+      + tile('cash', '零用金', "goCash('book')") + tile('cal', '排班', "goLead('sched')") + tile('plus', '收入登記', 'goInc()', (t.inc || {}).wit)
     : tile('report', '事務回報', "goReport('work')") + tile('stay', '在廟人員', "goReport('stay')") + tile('visit', '來訪登記', 'goVisit()')
       + tile('tool', '報修', "goReport('repair')") + tile('doc', '請購', 'goPreq()') + tile('sign', '簽呈', 'goSign()')
-      + tile('cash', '代墊', 'goBook()') + tile('cal', '行事曆', 'goCal()') + tile('chart', '紀錄', "goReport('log')");
+      + tile('cash', '代墊', 'goBook()') + tile('plus', '收入登記', 'goInc()', (t.inc || {}).wit) + tile('chart', '紀錄', "goReport('log')");
   $('homeTiles').innerHTML = '<div class="tiles t3">' + g + '</div>';
   staffBadges();
 }
@@ -147,7 +159,7 @@ function staffBadges() {
 }
 
 // ===== 管理者、唯讀角色：分頁列與首頁 =====
-var TITLE = '';
+var TITLE = '', FIN_DUTY = '';   // v7.9 財務職務：出納／會計（空白＝沒分）
 var NAV_BY = {
   admin: ['today', 'check', 'sched', 'cash', 'more'],
   '前賢': ['home', 'sched', 'news', 'more'],
@@ -190,6 +202,8 @@ function adHomeTop() {
   if (c.preq) rows += todoRow('請購待執行長核准', c.preq, "goCash('preq')");
   if ((t.sign || {}).open) rows += todoRow('簽呈進行中', t.sign.open, 'goSign()');
   if (c.adv) rows += todoRow('代墊待組長還款', c.adv, "goCash('month')", nn0(c.advAmt) + ' 元');
+  if (c.ask) rows += todoRow('帳目待補件', c.ask, "goCash('month')");
+  rows += incRows(t.inc, true);
   h += '<div class="card todo"><h3>卡住的事</h3>' + (rows || '<div class="tnone">目前沒有卡住的事 ✓</div>') + '</div>';
   h += '<div class="tiles t3">' + tile('doc', '請購', "goCash('preq')", c.preq) + tile('sign', '簽呈', 'goSign()', (t.sign || {}).open) + tile('tool', '報修', "adTabGo('repair')", rp.open)
      + tile('people', '人員', "adTabGo('people')") + tile('chart', '紀錄', "adTabGo('log')") + tile('mega', '發公告', "adTabGo('news')")
@@ -210,6 +224,7 @@ function adHome() {
        + ((sg.list || []).map(function (p) { return '<div class="hl"><span>簽呈｜' + esc(p.subject) + '（' + esc(p.by) + '）</span><b>' + (p.est ? nn0(p.est) : '') + '</b></div>'; }).join(''))
        + (nd ? '' : '<div class="hl"><span>目前沒有要核准的請購、簽呈 ✓</span></div>')
        + (sg.open && !sg.decide ? '<div class="hl dim"><span>另有 ' + sg.open + ' 張簽呈還在會簽中</span></div>' : '')
+       + ((t.inc || {}).tr ? '<div class="hl"><span>收入轉入零用金待你同意</span><b>' + t.inc.tr + '</b></div><div class="hbs"><button class="hb" onclick="goInc()">看收入轉入</button></div>' : '')
        + (c.preq || sg.decide ? '<div class="hbs">' + (c.preq ? '<button class="hb" onclick="goCash(\'preq\')">核准請購（' + c.preq + '）</button>' : '')
           + (sg.decide ? '<button class="hb" onclick="goSign()">核示簽呈（' + sg.decide + '）</button>' : '') + '</div>' : '') + '</div>'
        + '<div class="tiles t2">' + tile('doc', '請購', "goCash('preq')") + tile('sign', '簽呈', 'goSign()') + tile('chart', '財務月報', "goCash('month')") + tile('tool', '報修', "adTabGo('repair')", rp.urgent ? rp.urgent + ' 緊急' : '', rp.urgent ? 'urg' : '')
@@ -218,15 +233,18 @@ function adHome() {
     var bal = c.bal || {}, q = c.quota || {};
     h += '<div class="bals">' + ['德化宮', '基金會'].map(function (k) {
       return '<div class="card"><small>' + k + '零用金</small><b>' + nn0(bal[k]) + '</b><small>額度 ' + nn0(q[k]) + '</small></div>'; }).join('') + '</div>';
-    var ce = c.checkEnt || {};
-    h += '<div class="card hero"><div class="hh"><b>待核對帳目</b><i>' + (c.check || 0) + ' 筆</i></div>'
+    var ce = c.checkEnt || {}, ti = t.inc || {};
+    if (FIN_DUTY !== '出納') h += '<div class="card hero"><div class="hh"><b>' + (FIN_DUTY ? '會計｜' : '') + '待核對帳目</b><i>' + (c.check || 0) + ' 筆</i></div>'
        + (c.check ? '<div class="hl"><span>德化宮 ' + (ce['德化宮'] || 0) + ' 筆・基金會 ' + (ce['基金會'] || 0) + ' 筆</span></div>' : '<div class="hl"><span>目前沒有待核對的帳 ✓</span></div>')
        + (c.off ? '<div class="hl gold"><span>' + c.off + ' 筆主體與科目預設不同</span></div>' : '')
        + (c.check ? '<button class="hb" onclick="goCash(\'month\')">開始核對</button>' : '') + '</div>';
-    var sr = (c.pay ? todoRow('待付款（財務直付）', c.pay, "goCash('book')", nn0(c.payAmt) + ' 元') : '') + (c.norc ? todoRow('付款了、還沒收據', c.norc, "goCash('month')") : '') + signRows(t.sign, false);
+    else h += '<div class="card hero"><div class="hh"><b>出納｜待付款</b><i>' + (c.pay || 0) + ' 筆</i></div>'
+       + (c.pay ? '<div class="hl"><span>合計 ' + nn0(c.payAmt) + ' 元</span></div><button class="hb" onclick="goCash(\'book\')">去付款</button>' : '<div class="hl"><span>目前沒有待付款 ✓</span></div>') + '</div>';
+    var sr = (c.pay && FIN_DUTY !== '出納' ? todoRow('待付款（財務直付）', c.pay, "goCash('book')", nn0(c.payAmt) + ' 元') : '') + (c.norc ? todoRow('付款了、還沒收據', c.norc, "goCash('month')") : '')
+       + (c.ask ? todoRow('待補件', c.ask, "goCash('month')") : '') + incRows(ti, true) + signRows(t.sign, false);
     if (sr) h += '<div class="card todo"><h3>要處理的事</h3>' + sr + '</div>';
     h += '<div class="tiles t2">' + tile('doc', '請購', "goCash('preq')") + tile('sign', '簽呈', 'goSign()', (t.sign || {}).cosign)
-       + tile('plus', '撥入／直付', "goCash('book')") + tile('chart', '月報', "goCash('month')") + '</div>';
+       + tile('plus', '撥入／直付', "goCash('book')") + tile('chart', '月報', "goCash('month')") + tile('cash', '收入', 'goInc()', (ti.rc || 0) + (ti.col || 0) + (ti.dep || 0) + (ti.chk || 0) || '') + tile('cal', '出勤紀錄', "adTabGo('att')") + '</div>';
     var note = '';
     if (c.adv) note += '<div>代墊待還款 ' + c.adv + ' 筆・' + nn0(c.advAmt) + ' 元</div>';
     if (c.noPhoto) note += '<div>待核對中沒有收據照片 ' + c.noPhoto + ' 筆</div>';

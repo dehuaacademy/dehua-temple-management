@@ -92,7 +92,7 @@ function logout(text) {
   $('who').textContent = ''; $('sIn').textContent = '—'; $('sOut').textContent = '—';
   if (ROLE === 'helper') { HELPER = ''; store('dh_helper', null); }
   $('app').classList.remove('helper'); $('tab-report').classList.remove('hide');
-  AD = null; TODO = null; TITLE = ''; homeSub = ''; CASH = null; cashArm = ''; cashPh = []; qPh = []; cashPr = ''; prRepair = null; prSign = null; SG = null; sgFilter = 'todo'; ATT = null; attMon = ''; attForm = false; attDates = []; REP = null; repPh = []; repArm = ''; CHK = null; CAL = null; DUTY = null; ROLE = 'staff'; $('tab-lead').classList.add('hide'); show('login'); msg('mLogin', text || '', text ? 'err' : '');
+  AD = null; TODO = null; TITLE = ''; homeSub = ''; CASH = null; cashArm = ''; cashPh = []; qPh = []; cashPr = ''; prRepair = null; prSign = null; SG = null; sgFilter = 'todo'; ATT = null; attMon = ''; attForm = false; attDates = []; csPh = []; inPh = []; dpPh = []; incDep = {}; incSel = ''; FIN_DUTY = ''; REP = null; repPh = []; repArm = ''; CHK = null; CAL = null; DUTY = null; ROLE = 'staff'; $('tab-lead').classList.add('hide'); show('login'); msg('mLogin', text || '', text ? 'err' : '');
   if (!$('lname').value) $('lname').value = store('dh_lastname') || '';
   ($('lname').value ? $('pin') : $('lname')).focus();
 }
