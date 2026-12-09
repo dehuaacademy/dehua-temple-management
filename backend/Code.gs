@@ -23,7 +23,7 @@
  * 每天早上自動檢查未來 7 天，有哪天沒人排班就推播提醒（觸發器由 setup() 建立）。
  */
 
-var VERSION = '7.9';          // 每次更新遞增；更新器用 ?action=ping 確認新版已上線
+var VERSION = '7.9.1';          // 每次更新遞增；更新器用 ?action=ping 確認新版已上線
 
 var CONFIG = {
   TEMPLE_LAT: 23.783748,      // 發一靈隱德化宮
@@ -97,6 +97,7 @@ var SETTINGS = [
   ['推播：報修',     '是',  '是／否（新報修通知組長和管理者；緊急的也通知執行長；完成時通知回報人）'],
   ['推播：補登',     '是',  '是／否（組員申請補登通知組長、管理者；核准或退回通知申請人）'],
   ['推播：簽呈',     '是',  '是／否（新簽呈通知組長、財務會簽；會簽完通知執行長；核示結果通知申請人）'],
+  ['推播：簽到提醒', '是',  '是／否（有排班的人：開始時間過 30 分鐘還沒簽到、結束時間過 1 小時還沒簽退，推播提醒本人；每天各一次）'],
   ['推播：收入',     '是',  '是／否（現場登記收入通知會計開收據、出納點收；轉入零用金通知出納、會計、執行長核准）'],
   ['固定付款日',     '5,20', '財務直付的預定付款日（每月幾號，用逗號分隔）；出納仍可以馬上付'],
   ['收入分區',       '北一區,北二區,桃竹苗,中區,南區,海外／其他', '收入登記時捐款人的分區選項'],
@@ -212,6 +213,7 @@ function cfg_() {
     nSign: map['推播：簽呈'] !== '否',
     nFix: map['推播：補登'] !== '否',
     nInc: map['推播：收入'] !== '否',
+    nAtt: map['推播：簽到提醒'] !== '否',
     payDays: splitList_(map['固定付款日']).map(Number).filter(function (x) { return x >= 1 && x <= 31; }),
     incAreas: splitList_(map['收入分區']),
     quoteMin: Number(map['報價門檻(元)']) || 5000,
@@ -285,6 +287,7 @@ function handle_(fn) {
 // ===== 狀態：姓名、今日簽到退、全組班表 =====
 function status_(code) {
   var who = auth_(code);
+  ensureRemindTrigger_();   // v7.9.1 第一次有人登入時建立每小時的簽到提醒
   var today = fmt_(new Date(), 'yyyy-MM-dd');
   if (who.role === '管理者') return { name: who.name, role: 'admin', title: who.title || '', today: today };
   if (VIEW_ROLES.indexOf(who.role) >= 0) return { name: who.name, role: 'viewer', title: who.role, duty: who.title || '', today: today };
@@ -554,6 +557,41 @@ function ensureEveningTrigger_() {
     var has = ScriptApp.getProjectTriggers().some(function (t) { return t.getHandlerFunction() === 'eveningCheck'; });
     if (!has) ScriptApp.newTrigger('eveningCheck').timeBased().everyDays(1).atHour(21).inTimezone(CONFIG.TZ).create();
     props.setProperty('EVENING_TRIGGER', '1');
+  } catch (e) {}
+}
+
+// ===== v7.9.1 簽到／簽退提醒（每小時跑一次）=====
+// 有排班的人：開始時間過 30 分鐘還沒簽到 → 提醒簽到；有簽到、結束時間過 1 小時還沒簽退 → 提醒簽退
+// 沒填時間的班：當 09:00–17:00。只在 07:00–22:00 推；每人每天各一次（快取記住，6 小時）
+function attRemind() {
+  if (!cfg_().nAtt) return;
+  var now = new Date(), hm = +fmt_(now, 'HH') * 60 + +fmt_(now, 'mm');
+  if (hm < 7 * 60 || hm > 22 * 60) return;
+  var today = day_(0), cache = CacheService.getScriptCache(), clk = clockToday_(), by = {};
+  readShifts_(today, today).forEach(function (s) { (by[s.name] = by[s.name] || []).push(s); });
+  var mins = function (t, d) { var x = hhmm_(t); return x ? +x.slice(0, 2) * 60 + +x.slice(3, 5) : d; };
+  Object.keys(by).forEach(function (name) {
+    var ss = by[name], st = Math.min.apply(null, ss.map(function (s) { return mins(s.start, 540); })), en = Math.max.apply(null, ss.map(function (s) { return mins(s.end, 1020); }));
+    var mine = clk.filter(function (x) { return x.name === name; });
+    var hasIn = mine.some(function (x) { return x.type === '簽到'; }), hasOut = mine.some(function (x) { return x.type === '簽退'; });
+    var when = ss.map(function (s) { return s.start ? s.start + '–' + s.end : '整天'; }).join('、');
+    if (!hasIn && hm >= st + 30 && hm < st + 240 && !cache.get('rmi_' + today + name)) {
+      notifyTo_(true, '🕘 記得簽到', name + ' 今天有排班（' + when + '），還沒有簽到紀錄', [], [name]);
+      cache.put('rmi_' + today + name, '1', 21600);
+    }
+    if (hasIn && !hasOut && hm >= en + 60 && !cache.get('rmo_' + today + name)) {
+      notifyTo_(true, '🕔 記得簽退', name + ' 今天的班（' + when + '）已經結束，還沒有簽退', [], [name]);
+      cache.put('rmo_' + today + name, '1', 21600);
+    }
+  });
+}
+function ensureRemindTrigger_() {
+  var props = PropertiesService.getScriptProperties();
+  if (props.getProperty('REMIND_TRIGGER') === '1') return;
+  try {
+    var has = ScriptApp.getProjectTriggers().some(function (t) { return t.getHandlerFunction() === 'attRemind'; });
+    if (!has) ScriptApp.newTrigger('attRemind').timeBased().everyHours(1).create();
+    props.setProperty('REMIND_TRIGGER', '1');
   } catch (e) {}
 }
 
@@ -2001,7 +2039,7 @@ function setup() {
   // 人員分頁「角色」欄的下拉選單要包含所有角色，否則寫入組長／前賢會被拒
   var uSh = sheet_('users');
   uSh.getRange(2, 4, Math.max(uSh.getMaxRows() - 1, 1), 1).setDataValidation(
-    SpreadsheetApp.newDataValidation().requireValueInList(ROLES, true).setAllowInvalid(false).build());
+    SpreadsheetApp.newDataValidation().requireValueInList(ROLES.concat(FIN_DUTIES, [HELPER_ROLE, SECRETARY]), true).setAllowInvalid(false).build());
   var ss = sheet_('settings'), have = {};
   if (ss.getLastRow() > 1) ss.getRange(2, 1, ss.getLastRow() - 1, 1).getDisplayValues().forEach(function (r) { have[r[0]] = true; });
   SETTINGS.forEach(function (x) { if (!have[x[0]]) ss.appendRow([x[0], "'" + x[1], x[2]]); });
@@ -2010,6 +2048,7 @@ function setup() {
     if (t.getHandlerFunction() === 'dailyCheck') ScriptApp.deleteTrigger(t);
   });
   ScriptApp.newTrigger('dailyCheck').timeBased().everyDays(1).atHour(CONFIG.GAP_CHECK_HOUR).inTimezone(CONFIG.TZ).create();
+  ensureRemindTrigger_();
   updateStats();
   notify_('✅ 德化廟務通知測試', '收到這則就代表推播設定成功', 3);
 }
